@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#142B40">
+  <meta name="description" content="Harbourlight — a brighter home for your web apps.">
+  <title>Harbourlight — Your web. Your space.</title>
+  <style>
+    :root { color-scheme: light; --navy:#142B40; --amber:#F4CB83; --mist:#D5E1E9; --ivory:#F7F5EF; }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--ivory); color:var(--navy); font: 16px/1.65 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    header { background:var(--navy); color:var(--ivory); padding: clamp(3rem, 9vw, 7rem) 1.5rem; }
+    .wrap { width:min(100%, 900px); margin:0 auto; }
+    .brand { display:flex; align-items:center; gap:1rem; margin-bottom:2rem; }
+    .brand img { width:64px; height:64px; }
+    .brand strong { letter-spacing:.08em; text-transform:uppercase; font-size:.9rem; }
+    h1 { max-width:720px; margin:0; font-size:clamp(2.7rem,8vw,5.4rem); line-height:1.02; letter-spacing:-.045em; }
+    .tagline { margin:1.2rem 0 0; color:var(--amber); font-size:clamp(1.2rem,3vw,1.7rem); }
+    main { padding:3.5rem 1.5rem 5rem; }
+    h2 { font-size:1.5rem; margin:0 0 .75rem; }
+    p { max-width:700px; }
+    .principles { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:1rem; margin:2rem 0; }
+    .principles article { background:white; border:1px solid var(--mist); border-radius:14px; padding:1.2rem; }
+    .principles h3 { margin:0 0 .4rem; font-size:1.05rem; }
+    a { color:var(--navy); text-decoration-thickness:2px; text-underline-offset:3px; }
+    .button { display:inline-block; margin-top:1rem; padding:.7rem 1rem; border-radius:999px; background:var(--navy); color:white; text-decoration:none; }
+    footer { border-top:1px solid var(--mist); padding:1.5rem; color:#43596B; font-size:.9rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <div class="brand">
+        <img src="../assets/harbourlight-mark.svg" alt="">
+        <strong>Harbourlight</strong>
+      </div>
+      <h1>Your web.<br>Your space.</h1>
+      <p class="tagline">A brighter home for your web apps.</p>
+      <p>Bring the web applications you rely on to your desktop, each with its own place.</p>
+    </div>
+  </header>
+  <main class="wrap">
+    <h2>A more comfortable place for the web</h2>
+    <p>Your browser is great for browsing. But the web apps you use every day deserve a place in your desktop workflow. Harbourlight is an open-source project built around that simple idea.</p>
+    <section class="principles" aria-label="Project principles">
+      <article><h3>Open source</h3><p>Built in the open. Inspect it, contribute, and make it your own.</p></article>
+      <article><h3>No subscriptions</h3><p>No recurring toll for the core desktop experience.</p></article>
+      <article><h3>No ads. No nonsense.</h3><p>Your desktop should work for you, not advertisers.</p></article>
+    </section>
+    <h2>Early days, bright horizon</h2>
+    <p>Harbourlight is in early development. Documentation, setup instructions, and release details will be added as the project takes shape.</p>
+    <a class="button" href="https://github.com/pilgrimagesoftware/Harbourlight">Explore the project on GitHub</a>
+  </main>
+  <footer><div class="wrap">Harbourlight · Your web. Your space.</div></footer>
+</body>
+</html>
