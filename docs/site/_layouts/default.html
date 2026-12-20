@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#142B40">
+    <title>{% if page.title %}{{ page.title }} — {% endif %}{{ site.title }}</title>
+    <link rel="stylesheet" href="{{ '/assets/css/site.css' | relative_url }}">
+    <script>document.documentElement.dataset.theme = localStorage.getItem("harbourlight-docs-theme") || "system";</script>
+  </head>
+  <body>
+    {% assign selected_version = page.version | default: site.data.versions.latest %}
+    {% assign version_path = '/latest/' %}
+    {% assign version_nav = nil %}
+    {% for version in site.data.versions.versions %}
+      {% if version.id == selected_version %}
+        {% assign version_path = version.path %}
+        {% assign version_nav = version.nav %}
+      {% endif %}
+    {% endfor %}
+    <a class="skip-link" href="#content">Skip to content</a>
+    <header class="site-header">
+      <a class="brand" href="{{ version_path | relative_url }}" aria-label="Harbourlight documentation home">
+        <img class="header-logo" src="{{ '/assets/harbourlight-mark.svg' | relative_url }}" alt="">
+        <span>Harbourlight</span>
+      </a>
+      <div class="header-controls">
+        {% include version-selector.html %}
+        <label class="appearance-picker" for="appearance-select">Appearance
+          <select id="appearance-select">
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
+      </div>
+    </header>
+    <div class="shell">
+      <nav class="sidebar" aria-label="Documentation">
+        {% for item in version_nav %}
+          {% assign item_url = version_path | append: item.path %}
+          <a href="{{ item_url | relative_url }}">{{ item.title }}</a>
+        {% endfor %}
+      </nav>
+      <main id="content">{{ content }}</main>
+    </div>
+    <footer class="site-footer">
+      Harbourlight · Your web. Your space. · <a href="https://github.com/pilgrimagesoftware/Harbourlight">GitHub</a>
+    </footer>
+    <script>
+      const appearance = document.getElementById("appearance-select");
+      appearance.value = document.documentElement.dataset.theme;
+      appearance.addEventListener("change", () => {
+        document.documentElement.dataset.theme = appearance.value;
+        localStorage.setItem("harbourlight-docs-theme", appearance.value);
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,16 @@
+# Architecture Decision Records
+
+Each ADR captures one architectural decision, the options weighed, and the
+consequences. New records start `proposed` and flip to `accepted` once the
+decision survives contact with the code. A reversed decision is a new ADR that
+supersedes the old one; accepted records are not edited.
+
+Copy `0000-template.md`, pick the next four-digit number, and add a row below.
+
+| ADR | Title | Status | Decision | Date |
+| --- | ----- | ------ | -------- | ---- |
+| [0001](0001-git-flow.md) | Git-flow branching model | proposed | `develop` integration branch, `master` release-only, PRs against `develop` | 2026-12-20 |
+| [0002](0002-tauri-2-shell-and-generator.md) | Prebuilt Tauri 2 shell and per-app bundle generator | proposed | Copy a prebuilt Tauri 2 shell that reads `harbourlight.json` at startup with no default window | 2026-12-20 |
+| [0003](0003-macos-14-profile-isolation.md) | macOS 14 minimum for per-app storage isolation | proposed | Use `profile_identifier` on macOS 14+ (no fallback for 13 or older) and `data_directory` on Windows/Linux | 2026-12-20 |
+| [0004](0004-adblock-native-content-blocking.md) | Native per-platform ad and tracker blocking via `adblock` | proposed | Compile rules with `adblock` 0.13.10 into `WKContentRuleList` on macOS, filter store on Linux, and `WebResourceRequested` on Windows | 2026-12-20 |
+| [0005](0005-adhoc-local-bundle-signing.md) | Ad-hoc local signing for generated macOS bundles | proposed | Ad-hoc sign generated `.app` bundles locally last; keep Developer ID/notarisation open for shared distribution | 2026-12-20 |

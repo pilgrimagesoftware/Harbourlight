@@ -1,0 +1,22 @@
+latest: latest
+versions:
+  - id: latest
+    label: Latest
+    path: /latest/
+    pages:
+      - index
+      - getting-started
+      - configuration
+      - ad-blocking
+      - faq
+    nav:
+      - title: Overview
+        path: ""
+      - title: Getting started
+        path: getting-started/
+      - title: Configuration
+        path: configuration/
+      - title: Ad and tracker blocking
+        path: ad-blocking/
+      - title: FAQ
+        path: faq/

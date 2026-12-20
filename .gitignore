@@ -26,6 +26,13 @@ rustc-ice-*.txt
 # Tauri generated schemas
 **/gen/schemas/
 
+# Jekyll docs build
+docs/site/_site/
+docs/site/.jekyll-cache/
+docs/site/.sass-cache/
+docs/site/.bundle/
+docs/site/vendor/
+
 # Local
 .env
 .state/
