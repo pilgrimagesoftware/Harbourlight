@@ -1,7 +1,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use harbourlight_shell::{ShellError, data_directory, load_config};
+use harbourlight_blocker::DEFAULT_RULES;
+use harbourlight_shell::{ShellError, data_directory, load_blocklist, load_config};
 use uuid::Uuid;
 
 const ID: &str = "6f0c1d2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f";
@@ -43,4 +44,16 @@ fn data_directory_is_keyed_by_profile_id() {
     let id = Uuid::parse_str(ID).unwrap();
     let path = data_directory(Path::new("/data"), &id);
     assert_eq!(path, Path::new(&format!("/data/Harbourlight/{ID}")));
+}
+
+#[test]
+fn load_blocklist_prefers_custom_file_and_falls_back_to_defaults() {
+    let empty_dir = scratch("blocklist-default");
+    assert_eq!(load_blocklist(&empty_dir).len(), DEFAULT_RULES.len());
+
+    let custom_dir = scratch("blocklist-custom").join("MacOS");
+    let target = custom_dir.join("../Resources/blocklist.txt");
+    fs::create_dir_all(target.parent().unwrap()).unwrap();
+    fs::write(&target, "! comment\n||ads.test^\n").unwrap();
+    assert_eq!(load_blocklist(&custom_dir), vec!["||ads.test^"]);
 }

@@ -1,0 +1,12 @@
+[package]
+name = "harbourlight-blocker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Ad and tracker filter compilation for Harbourlight content blockers"
+
+[dependencies]
+adblock = { version = "0.13.10", features = ["content-blocking"] }
+serde_json = "1.0.157"
+thiserror = "2.0.21"
