@@ -1,0 +1,16 @@
+[package]
+name = "harbourlight-shell"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Runtime shell: one Tauri window per generated Harbourlight app"
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+harbourlight-config = { path = "../harbourlight-config" }
+tauri = "2"
+thiserror = "2.0.21"
+uuid = "1.29.3"
