@@ -1,0 +1,16 @@
+title: Harbourlight Documentation
+description: User documentation for Harbourlight — your web, your space.
+url: ""
+baseurl: ""
+markdown: kramdown
+permalink: pretty
+exclude:
+  - Gemfile
+  - Gemfile.lock
+  - AGENTS.md
+  - PUBLISHING.md
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: default

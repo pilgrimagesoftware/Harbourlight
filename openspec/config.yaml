@@ -1,0 +1,34 @@
+schema: spec-driven
+
+context: |
+  ## Project
+
+  Harbourlight is an open-source desktop home for web applications ("Your web.
+  Your space.") across macOS (14+), Linux, and Windows. It pairs a prebuilt
+  Tauri 2 runtime shell with a generator that creates standalone per-app
+  bundles with isolated storage and native ad/tracker blocking.
+
+  ## Workspace crates
+
+  - `crates/harbourlight-config` — shared `AppConfig` (`harbourlight.json`) schema and validation
+  - `crates/harbourlight-shell` — Tauri 2 runtime shell (no default window; reads config at startup)
+  - `crates/harbourlight-gen` — CLI and library generating standalone macOS `.app` bundles
+  - `crates/harbourlight-blocker` — `adblock` filter parsing and Apple Content Blocking JSON conversion
+
+  ## Conventions
+
+  - Follow `docs/brand.md`: British spelling in user-facing copy and docs.
+  - Branching follows git-flow (`develop` integration, `master` release-only).
+  - Format with `make fmt` (nightly `rustfmt`); verify with `make ci`.
+  - Only activate required features on external crates.
+  - Avoid unnecessary generics on public or inter-crate APIs.
+  - Record significant decisions in `docs/adr/`.
+  - Keep user documentation under `docs/site/`.
+
+rules:
+  proposal:
+    - State non-goals explicitly.
+    - Reference any related ADR numbers.
+  specs:
+    - Describe observable behaviour and error cases cleanly.
+    - Note platform scope (macOS 14+, Linux, Windows) where behaviour differs.
