@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">Harbourlight mark</title>
+  <desc id="desc">A geometric navy lighthouse with an amber beacon and beams of light.</desc>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M128 24 L128 8 M108 31 L93 17 M148 31 L163 17" stroke="#F4CB83" stroke-width="8"/>
+    <path d="M101 53 L155 53 L166 82 L90 82 Z" fill="#F4CB83" stroke="#142B40" stroke-width="7"/>
+    <path d="M110 82 L146 82 L164 220 L92 220 Z" fill="#142B40" stroke="#142B40" stroke-width="7"/>
+    <path d="M108 121 L148 121 M103 164 L153 164" stroke="#D5E1E9" stroke-width="8"/>
+    <path d="M82 220 H174" stroke="#142B40" stroke-width="10"/>
+    <path d="M87 69 L34 48 M169 69 L222 48" stroke="#F4CB83" stroke-width="7"/>
+    <path d="M128 88 V105" stroke="#F7F5EF" stroke-width="7"/>
+  </g>
+</svg>

@@ -23,6 +23,13 @@ rustc-ice-*.txt
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
 
+# Jekyll docs build
+docs/site/_site/
+docs/site/.jekyll-cache/
+docs/site/.sass-cache/
+docs/site/.bundle/
+docs/site/vendor/
+
 # Local
 .env
 .state/
