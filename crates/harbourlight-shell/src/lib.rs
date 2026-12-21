@@ -2,6 +2,10 @@
 
 #[cfg(target_os = "macos")]
 pub mod blocker;
+#[cfg(target_os = "linux")]
+pub mod blocker_linux;
+#[cfg(target_os = "windows")]
+pub mod blocker_windows;
 pub mod constants;
 
 use std::path::{Path, PathBuf};
