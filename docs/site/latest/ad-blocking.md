@@ -19,11 +19,19 @@ starter list blocking common advertising and analytics hosts
 
 Full EasyList and EasyPrivacy subscription support is not yet bundled.
 
-## Custom `blocklist.txt`
+## Custom blocklists
 
-Place a `blocklist.txt` file beside `harbourlight.json` (in
-`Contents/Resources/blocklist.txt` inside a macOS `.app` bundle) to override
-the starter rules. Blank lines and lines starting with `!` are ignored.
+Harbourlight looks for filter lists beside `harbourlight.json` (in
+`Contents/Resources/` inside a macOS `.app` bundle) in this order:
+
+1. A **`blocklists/` directory** containing one or more `.txt` files (sorted by
+   filename). Each file is compiled into its own `WKContentRuleList`, keeping
+   large subscriptions such as EasyList and EasyPrivacy safely below Apple's
+   per-list rule limit.
+2. A single **`blocklist.txt`** file.
+3. The built-in starter rules.
+
+Blank lines and lines starting with `!` are ignored.
 
 ```text
 ! Custom Harbourlight rules
@@ -31,6 +39,16 @@ the starter rules. Blank lines and lines starting with `!` are ignored.
 ||tracker.example.com^
 @@||tracker.example.com/allowed.js
 ```
+
+## Caching
+
+On macOS, each compiled rule list is cached in WebKit's
+`WKContentRuleListStore` under a key derived from the list name and a SHA-256
+hash of its rules. Subsequent launches reuse cached lists directly and skip
+recompilation until a list changes.
+
+When modifying one file inside `blocklists/`, only that list is recompiled;
+unchanged lists stay cached.
 
 On macOS, remember to re-sign the bundle after editing files inside
 `Contents/Resources/`:
