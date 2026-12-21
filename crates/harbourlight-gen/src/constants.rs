@@ -14,7 +14,7 @@ pub const BUNDLE_ID_PREFIX: &str = "app.harbourlight.generated";
 pub const MIN_MACOS_VERSION: &str = "14.0";
 
 /// Default bundle version written into `Info.plist`.
-pub const DEFAULT_BUNDLE_VERSION: &str = "0.0.0";
+pub const DEFAULT_BUNDLE_VERSION: &str = "0.1.0";
 
 /// Fallback `.app` bundle name when the supplied name has no usable characters.
 pub const FALLBACK_APP_NAME: &str = "Harbourlight App";
