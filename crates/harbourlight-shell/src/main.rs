@@ -11,13 +11,9 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     tauri::Builder::default()
         .setup(move |app| {
-            // On macOS, start on `about:blank` so the content rule list is
-            // compiled and attached before the first request leaves the webview.
-            let initial_url = if cfg!(target_os = "macos") {
-                WebviewUrl::External("about:blank".parse()?)
-            } else {
-                WebviewUrl::External(config.url.clone())
-            };
+            // Start on `about:blank` so the content blocker is attached before
+            // the first request leaves the webview.
+            let initial_url = WebviewUrl::External("about:blank".parse()?);
             let mut window = WebviewWindowBuilder::new(app, "main", initial_url)
                 .title(&config.name)
                 .profile_identifier(config.profile_bytes());
@@ -28,8 +24,23 @@ fn main() -> Result<(), Box<dyn Error>> {
             let webview = window.build()?;
             #[cfg(target_os = "macos")]
             harbourlight_shell::blocker::attach_and_navigate(webview, lists, config.url.clone());
-            #[cfg(not(target_os = "macos"))]
-            let _ = (webview, lists);
+            #[cfg(target_os = "linux")]
+            harbourlight_shell::blocker_linux::attach_and_navigate(
+                webview,
+                lists,
+                config.url.clone(),
+            );
+            #[cfg(target_os = "windows")]
+            harbourlight_shell::blocker_windows::attach_and_navigate(
+                webview,
+                lists,
+                config.url.clone(),
+            );
+            #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+            {
+                let _ = lists;
+                webview.navigate(config.url.clone())?;
+            }
             Ok(())
         })
         .run(tauri::generate_context!())?;

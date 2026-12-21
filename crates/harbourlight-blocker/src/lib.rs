@@ -1,7 +1,9 @@
 //! Converts Adblock Plus filter syntax (EasyList/EasyPrivacy style) into
 //! Apple Content Blocking JSON suitable for `WKContentRuleList`.
 
+use adblock::engine::Engine;
 use adblock::lists::{FilterSet, ParseOptions};
+use adblock::request::Request;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use thiserror::Error;
@@ -141,4 +143,39 @@ pub fn count_block_actions(json: &str) -> Result<usize, BlockerError> {
         .iter()
         .filter(|v| v.pointer("/action/type").and_then(Value::as_str) == Some("block"))
         .count())
+}
+
+/// Cross-platform request-matching engine (used on Windows inside
+/// `WebResourceRequested`, where no native content-rule compiler exists).
+pub struct FilterEngine {
+    inner: Engine,
+}
+
+impl FilterEngine {
+    /// Compile one or more `FilterList`s into a matching engine.
+    pub fn from_lists(lists: &[FilterList]) -> Self {
+        let mut filter_set = FilterSet::new(false);
+        for list in lists {
+            let list_text = list.rules.join("\n");
+            filter_set.add_filter_list(list_text, ParseOptions::default());
+        }
+        Self {
+            inner: Engine::new_with_filter_set(filter_set),
+        }
+    }
+
+    /// Return `true` when the request matches a blocking rule without a
+    /// matching exception. Unparseable URLs are allowed.
+    pub fn should_block(
+        &self,
+        url: &str,
+        source_url: &str,
+        request_type: &str,
+        method: &str,
+    ) -> bool {
+        let Ok(request) = Request::new(url, source_url, request_type, method) else {
+            return false;
+        };
+        self.inner.check_network_request(&request).should_block()
+    }
 }
