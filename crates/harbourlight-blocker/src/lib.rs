@@ -3,12 +3,20 @@
 
 use adblock::lists::{FilterSet, ParseOptions};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use thiserror::Error;
 
-/// Optional override file placed beside `harbourlight.json`.
+/// Optional single-file override placed beside `harbourlight.json`.
 pub const BLOCKLIST_FILE_NAME: &str = "blocklist.txt";
 
-/// Starter ad/tracker rules used when no `blocklist.txt` is supplied.
+/// Optional directory of separate `.txt` filter lists placed beside
+/// `harbourlight.json` (each compiled into its own `WKContentRuleList`).
+pub const BLOCKLISTS_DIR_NAME: &str = "blocklists";
+
+/// Prefix for `WKContentRuleListStore` cache identifiers.
+pub const RULE_LIST_ID_PREFIX: &str = "app.harbourlight.blocker";
+
+/// Starter ad/tracker rules used when no custom filter list is supplied.
 pub const DEFAULT_RULES: &[&str] = &[
     "||doubleclick.net^",
     "||googlesyndication.com^",
@@ -17,6 +25,13 @@ pub const DEFAULT_RULES: &[&str] = &[
     "||adservice.google.com^",
     "||connect.facebook.net^",
 ];
+
+/// A single named filter list compiled into its own platform content blocker.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FilterList {
+    pub name: String,
+    pub rules: Vec<String>,
+}
 
 /// Compiled content-blocking rules ready for WebKit.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,6 +61,59 @@ pub fn parse_filter_list(text: &str) -> Vec<String> {
 /// Return the built-in starter rules as owned strings.
 pub fn default_rules() -> Vec<String> {
     DEFAULT_RULES.iter().map(|s| (*s).to_owned()).collect()
+}
+
+/// Return the built-in starter list as a single named `FilterList`.
+pub fn default_filter_list() -> FilterList {
+    FilterList {
+        name: "default".to_owned(),
+        rules: default_rules(),
+    }
+}
+
+/// Normalize a list name into an ASCII slug for cache identifiers.
+fn slugify(name: &str) -> String {
+    let mut slug = String::new();
+    let mut last_dash = false;
+    for ch in name.chars() {
+        if ch.is_ascii_alphanumeric() {
+            slug.push(ch.to_ascii_lowercase());
+            last_dash = false;
+        } else if !slug.is_empty() && !last_dash {
+            slug.push('-');
+            last_dash = true;
+        }
+    }
+    let trimmed = slug.trim_matches('-');
+    if trimmed.is_empty() {
+        "list".to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+/// Compute a stable SHA-256 hex digest over the list rules.
+pub fn content_hash(rules: &[String]) -> String {
+    let mut hasher = Sha256::new();
+    for rule in rules {
+        hasher.update(rule.as_bytes());
+        hasher.update(b"\n");
+    }
+    let digest = hasher.finalize();
+    let mut hex = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        use std::fmt::Write;
+        let _ = write!(&mut hex, "{byte:02x}");
+    }
+    hex
+}
+
+/// Build a stable `WKContentRuleListStore` identifier keyed on list name and
+/// rule content hash so compiled lists are reused until rules change.
+pub fn rule_list_identifier(list: &FilterList) -> String {
+    let slug = slugify(&list.name);
+    let hash = content_hash(&list.rules);
+    format!("{RULE_LIST_ID_PREFIX}.{slug}.{}", &hash[..16])
 }
 
 /// Compile Adblock Plus rules into Apple Content Blocking JSON.

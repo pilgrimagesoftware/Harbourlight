@@ -1,5 +1,6 @@
 use harbourlight_blocker::{
-    compile_content_blocking, count_block_actions, default_rules, parse_filter_list,
+    FilterList, compile_content_blocking, content_hash, count_block_actions, default_filter_list,
+    default_rules, parse_filter_list, rule_list_identifier,
 };
 
 #[test]
@@ -44,4 +45,23 @@ fn empty_rule_list_compiles_to_empty_array() {
     let compiled = compile_content_blocking(&[]).unwrap();
     assert_eq!(compiled.rule_count, 0);
     assert_eq!(compiled.json, "[]");
+}
+
+#[test]
+fn rule_list_identifier_is_stable_and_tracks_content() {
+    let a = default_filter_list();
+    let b = default_filter_list();
+    assert_eq!(rule_list_identifier(&a), rule_list_identifier(&b));
+    assert_eq!(content_hash(&a.rules).len(), 64);
+
+    let mut modified = a.clone();
+    modified.rules.push("||tracker.example^".to_owned());
+    assert_ne!(rule_list_identifier(&a), rule_list_identifier(&modified));
+
+    let named = FilterList {
+        name: "EasyList (Main)!".to_owned(),
+        rules: vec!["||ads.test^".to_owned()],
+    };
+    let id = rule_list_identifier(&named);
+    assert!(id.starts_with("app.harbourlight.blocker.easylist-main."));
 }
