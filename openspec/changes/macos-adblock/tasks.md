@@ -9,4 +9,4 @@
 - [x] 2.1 Pass `make ci` locally (11 tests across workspace)
 - [x] 2.2 Live-test blocking on macOS 27.3 and record rule count / compile time (8 rules, 1.3 ms convert, 31.9 ms total)
 - [x] 2.3 Open PR #6 (stacked on PR #4; retarget to `develop` after PR #4 merges)
-- [ ] 2.4 Stress-test rule count and compile time with full EasyList/EasyPrivacy
+- [x] 2.4 Stress-test rule count and compile time with full EasyList/EasyPrivacy (macOS 27.3 release: 80,494 / 57,001 / 137,494 rules; 2.4 s / 2.1 s / 4.7 s compile; all pass)
