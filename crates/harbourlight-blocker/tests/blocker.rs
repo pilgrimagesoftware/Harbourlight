@@ -79,6 +79,8 @@ fn filter_engine_blocks_matching_requests_and_honors_exceptions() {
         },
     ];
     let engine = FilterEngine::from_lists(&lists);
+    fn assert_send_sync<T: Send + Sync>() {}
+    assert_send_sync::<FilterEngine>();
     assert!(engine.should_block(
         "https://stats.g.doubleclick.net/dc.js",
         "https://app.example.org/",
