@@ -6,6 +6,7 @@ pub mod constants;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
+#[cfg(target_os = "macos")]
 use std::process::Command;
 
 use harbourlight_config::{AppConfig, CONFIG_FILE_NAME, ConfigError};
@@ -187,6 +188,7 @@ fn validate_bundle_id(bundle_id: &str) -> Result<(), GenError> {
     Ok(())
 }
 
+#[cfg(target_os = "macos")]
 fn run_command(mut cmd: Command, label: &str) -> Result<(), GenError> {
     let output = cmd.output()?;
     if output.status.success() {
