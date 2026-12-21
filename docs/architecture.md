@@ -17,17 +17,21 @@ without compiling Rust.
 
 1. `harbourlight-shell` locates `harbourlight.json` beside the executable or in
    `../Resources/` (standard macOS `.app` bundle layout).
-2. `harbourlight-shell` loads optional `blocklist.txt` from the same candidate
-   locations, falling back to `harbourlight_blocker::DEFAULT_RULES`.
+2. `harbourlight-shell` loads filter lists from the same candidate locations:
+   first sorted `blocklists/*.txt` files (one `FilterList` per file), then a
+   single `blocklist.txt`, otherwise `harbourlight_blocker::default_filter_list()`.
 3. Tauri creates the window initially on `about:blank` with
    `profile_identifier` set from `config.profile_bytes()` (requiring macOS
    14.0+, mapped to `WKWebsiteDataStore(forIdentifier:)`).
-4. `harbourlight-blocker` converts the rules into Apple Content Blocking JSON;
-   `WKContentRuleListStore` compiles and attaches them to the webview's
+4. For each `FilterList`, `harbourlight-shell` computes a stable identifier
+   (`app.harbourlight.blocker.<slug>.<sha256[..16]>`) and checks
+   `WKContentRuleListStore::lookUpContentRuleListForIdentifier:` first. On a
+   cache hit it attaches the cached list without invoking `adblock`; on a miss
+   it converts via `harbourlight-blocker`, compiles, and attaches it to
    `WKUserContentController`.
-5. Inside the WebKit compile completion handler, the window navigates to
-   `config.url` so the first request cannot race rule compilation (and still
-   navigates if compilation fails, preventing a stuck blank window).
+5. Once every list settles (cached, compiled, or failed), the window navigates
+   to `config.url` so the first request cannot race rule compilation and the
+   window is never left blank.
 
 ## Bundle generation flow (macOS)
 
