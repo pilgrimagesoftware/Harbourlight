@@ -1,0 +1,33 @@
+name: Release
+
+permissions:
+  contents: write
+  id-token: write
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to (re-)run the release for, e.g. v0.1.0"
+        required: true
+        type: string
+
+jobs:
+  release:
+    uses: pilgrimagesoftware/github-actions/.github/workflows/rust-release.yaml@1798fe8d6fb304c0f6d210fd47875796499d40d2 # master
+    with:
+      tag: ${{ inputs.tag }}
+      test-args: "--workspace"
+      linux-packages: >-
+        libwebkit2gtk-4.1-dev libxdo-dev libssl-dev
+        libayatana-appindicator3-dev librsvg2-dev
+      publish-to-crates-io: false
+      release-branch: master
+      merge-back-branch: develop
+      environment: release
+      app-id-secret-name: HARBOURLIGHT_CI_APP_ID
+      private-key-secret-name: HARBOURLIGHT_CI_PRIVATE_KEY
+    secrets: inherit

@@ -49,12 +49,22 @@ wry and Tauri expose no request blocking. All three platforms need native code t
 
 Each step has a pass or fail result.
 
-1. Shell reads `harbourlight.json` at startup, creates its own window, and sets `profile_identifier` and `data_directory`. Pass: two copies with different configs hold separate logins on macOS 14+, Windows, Linux.
-2. macOS generator: copy `.app`, edit plist, icon and config, ad-hoc sign, launch. Pass: launches with its own dock icon and no Gatekeeper prompt.
-3. Blocking on macOS: `adblock` content-blocking output compiled into a `WKContentRuleList`. Pass: a known ad host is blocked, and rule count and compile time are recorded.
-4. Blocking on Windows: `Engine` check in `WebResourceRequested`. Pass: same ad host blocked.
-5. Blocking on Linux: filter store attach. Pass: same ad host blocked.
-6. Idle memory per app compared with a WebCatalog or Fluid app. Pass: recorded number.
+1. Shell reads `harbourlight.json` at startup, creates its own window, and sets `profile_identifier` and `data_directory`.
+   - **macOS 27.3: PASS (2026-12-20).** Two copied binaries with distinct `profile_id`s held separate cookies and `localStorage` across restarts against a local HTTP server (`alpha` vs `beta`, zero cross-leakage, empty stderr).
+   - **Windows / Linux:** Pending verification on target OS.
+2. macOS generator: copy `.app`, edit plist, icon and config, ad-hoc sign, launch.
+   - **macOS 27.3: PASS (2026-12-20).** Built `Harbourlight Demo.app` with `AppIcon.icns`, custom `Info.plist` (`LSMinimumSystemVersion = 14.0`), and `Contents/Resources/harbourlight.json`; `codesign --force --deep --sign -` passed `codesign --verify --deep --strict`; launched via `open -n` with no Gatekeeper prompt and loaded config from `Contents/Resources/`.
+3. Blocking on macOS: `adblock` content-blocking output compiled into a `WKContentRuleList`.
+   - **macOS 27.3: PASS (2026-12-20).** `adblock` 0.13.10 (`FilterSet::new(true)` + `add_filter_list` + `into_content_blocking`) attached via `WKContentRuleListStore` before navigating off `about:blank`. Blocked `/blocked-ad.js` (never reached local server) and `https://stats.g.doubleclick.net/dc.js` while allowing `/allowed.js` (`200`). Recorded metrics: **8 rules, `adblock` convert 1.3 ms, total WebKit compile 31.9 ms**.
+   - **EasyList / EasyPrivacy stress test (macOS 27.3, release build, 2026-12-20):**
+     - EasyList (83,951 lines): **80,494 rules**, convert **57.4 ms**, total compile **2,404.9 ms**, wall **3.13 s** — PASS.
+     - EasyPrivacy (57,907 lines): **57,001 rules**, convert **53.0 ms**, total compile **2,123.6 ms**, wall **2.64 s** — PASS.
+     - EasyList + EasyPrivacy combined: **137,494 rules**, convert **109.8 ms**, total compile **4,699.3 ms**, wall **5.22 s**, post-compile host process **60 MB `phys_footprint`** (`566,240` KB RSS) — PASS.
+     - Takeaways: combined lists sit only ~12.5k rules below Apple's 150k-rule-per-list ceiling, and recompiling on every launch adds ~4.7 s startup latency. Compile one `WKContentRuleList` per subscription list and cache via `lookUpContentRuleListForIdentifier:` keyed by a content hash.
+4. Blocking on Windows: `Engine` check in `WebResourceRequested`. Pass: same ad host blocked. *(Pending Windows host.)*
+5. Blocking on Linux: filter store attach. Pass: same ad host blocked. *(Pending Linux host.)*
+6. Idle memory per app compared with a WebCatalog or Fluid app.
+   - **macOS 27.3 debug baseline (host shell process only, 2026-12-20):** ~109 MB RSS (`111616` KB), **38 MB `phys_footprint`** (peak 39 MB). Excludes out-of-process WebKit helpers; release build and competitor comparison pending.
 
 ## Decisions made
 
