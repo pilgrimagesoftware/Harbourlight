@@ -67,10 +67,10 @@ pub fn attach_and_navigate(window: WebviewWindow, lists: Vec<FilterList>, target
             let Some(args) = args else {
                 return Ok(());
             };
-            let request = args.Request()?;
+            let request = unsafe { args.Request() }?;
             let uri = {
                 let mut raw = PWSTR::null();
-                request.Uri(&mut raw)?;
+                unsafe { request.Uri(&mut raw) }?;
                 take_pwstr(raw)
             };
             // Never intercept wry/Tauri custom-protocol or non-HTTP(S) requests.
@@ -82,7 +82,7 @@ pub fn attach_and_navigate(window: WebviewWindow, lists: Vec<FilterList>, target
             }
             let method = {
                 let mut raw = PWSTR::null();
-                request.Method(&mut raw)?;
+                unsafe { request.Method(&mut raw) }?;
                 take_pwstr(raw)
             };
             let mut ctx = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL;
