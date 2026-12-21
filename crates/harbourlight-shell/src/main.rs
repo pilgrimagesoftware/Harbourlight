@@ -1,13 +1,13 @@
 use std::error::Error;
 
-use harbourlight_shell::{data_directory, load_blocklist, load_config};
+use harbourlight_shell::{data_directory, load_blocklists, load_config};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let exe = std::env::current_exe()?;
     let exe_dir = exe.parent().ok_or("executable has no parent directory")?;
     let config = load_config(exe_dir)?;
-    let rules = load_blocklist(exe_dir);
+    let lists = load_blocklists(exe_dir);
 
     tauri::Builder::default()
         .setup(move |app| {
@@ -27,9 +27,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             let webview = window.build()?;
             #[cfg(target_os = "macos")]
-            harbourlight_shell::blocker::attach_and_navigate(webview, rules, config.url.clone());
+            harbourlight_shell::blocker::attach_and_navigate(webview, lists, config.url.clone());
             #[cfg(not(target_os = "macos"))]
-            let _ = (webview, rules);
+            let _ = (webview, lists);
             Ok(())
         })
         .run(tauri::generate_context!())?;
