@@ -1,0 +1,20 @@
+name: Tag Release
+
+on:
+  pull_request:
+    types: [closed]
+    branches:
+      - master
+
+permissions:
+  contents: write
+
+jobs:
+  tag-release:
+    uses: pilgrimagesoftware/github-actions/.github/workflows/rust-tag-release.yaml@master
+    with:
+      release-branch: master
+      environment: release
+      app-id-secret-name: HARBOURLIGHT_CI_APP_ID
+      private-key-secret-name: HARBOURLIGHT_CI_PRIVATE_KEY
+    secrets: inherit
