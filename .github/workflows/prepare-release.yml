@@ -1,0 +1,23 @@
+name: Prepare Release
+
+permissions:
+  contents: write
+  pull-requests: write
+
+on:
+  workflow_dispatch:
+
+jobs:
+  prepare:
+    uses: pilgrimagesoftware/github-actions/.github/workflows/rust-prepare-release.yaml@master
+    with:
+      base-branch: master
+      reviewer: paulyhedral
+      release-label: release
+      commit-files: "Cargo.toml Cargo.lock crates/*/Cargo.toml CHANGELOG.md"
+      auto-merge: true
+      merge-method: merge
+      environment: release
+      app-id-secret-name: HARBOURLIGHT_CI_APP_ID
+      private-key-secret-name: HARBOURLIGHT_CI_PRIVATE_KEY
+    secrets: inherit
