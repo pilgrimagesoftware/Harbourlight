@@ -9,19 +9,39 @@ use uuid::Uuid;
 #[derive(Debug, Parser)]
 #[command(
     name = "harbourlight-gen",
-    about = "Generate a standalone macOS .app bundle from the Harbourlight runtime shell"
+    version,
+    arg_required_else_help = true,
+    about = "Generate a standalone macOS .app bundle from the Harbourlight runtime shell",
+    long_about = "Generate a standalone macOS .app bundle with isolated storage and native \
+content blocking from a prebuilt `harbourlight-shell` binary.\n\n\
+Build the shell first with `cargo build --release -p harbourlight-shell`, then \
+pass its path via --shell along with --name and --url.",
+    after_help = "\
+Examples:
+  harbourlight-gen \\
+    --name \"Mail\" \\
+    --url https://mail.example.com/ \\
+    --shell ./target/release/harbourlight-shell \\
+    --out ~/Applications
+
+  harbourlight-gen \\
+    --name \"Notes\" \\
+    --url https://notes.example.com/ \\
+    --shell ./target/release/harbourlight-shell \\
+    --icon ./notes.png \\
+    --overwrite"
 )]
 struct Cli {
-    /// Display name for the generated app bundle.
-    #[arg(long)]
+    /// Display name for the generated app bundle (used for `<Name>.app`).
+    #[arg(long, help_heading = "Required")]
     name: String,
 
-    /// Target web app URL (http or https).
-    #[arg(long)]
+    /// Target web app URL (`http` or `https`).
+    #[arg(long, help_heading = "Required")]
     url: Url,
 
-    /// Path to the prebuilt harbourlight-shell binary.
-    #[arg(long)]
+    /// Path to the prebuilt `harbourlight-shell` binary.
+    #[arg(long, help_heading = "Required")]
     shell: PathBuf,
 
     /// Directory where `<Name>.app` will be created.
