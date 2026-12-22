@@ -29,6 +29,7 @@ Examples:
     --url https://notes.example.com/ \\
     --shell ./target/release/harbourlight-shell \\
     --icon ./notes.png \\
+    --blocklists ./my-lists \\
     --overwrite"
 )]
 struct Cli {
