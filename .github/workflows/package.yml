@@ -1,0 +1,191 @@
+name: Package
+
+# Builds release archives containing `harbourlight-gen` and `harbourlight-shell`
+# for every supported platform (macOS arm64, Linux x86_64/arm64, Windows x86_64),
+# mirroring the archive and fan-in checksum patterns used by Knot and Fernrohr.
+#
+# Runs on every merge into develop (keeping archives as workflow artifacts), and
+# is called by release.yml with a tag to attach archives and SHA256SUMS to the
+# GitHub Release.
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        description: "Release tag to attach packages to. Empty to keep them as artifacts only."
+        type: string
+        default: ""
+      ref:
+        description: "Git ref to build. Defaults to the ref that triggered the caller."
+        type: string
+        default: ""
+
+env:
+  CARGO_TERM_COLOR: always
+
+permissions:
+  contents: write
+
+# A merge into develop supersedes the build in flight for the one before it; a
+# release build has its own group and is never cancelled.
+concurrency:
+  group: package-${{ inputs.tag || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+jobs:
+  package:
+    name: Package (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-latest
+            target: aarch64-apple-darwin
+            ext: tar.gz
+          - name: Linux
+            os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            ext: tar.gz
+          # Built natively on GitHub's arm64 runner - no cross-compiling.
+          - name: Linux-arm64
+            os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            ext: tar.gz
+          - name: Windows
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            ext: zip
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Install Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev
+
+      - name: Toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          target: ${{ matrix.target }}
+          cache-key: package-${{ matrix.target }}
+
+      - name: Build
+        run: >-
+          cargo build --locked --release
+          -p harbourlight-gen -p harbourlight-shell
+          --target ${{ matrix.target }}
+
+      # arm64 macOS refuses to run unsigned binaries; ad-hoc sign and verify
+      # both executables before archiving. Developer ID signing can replace `-`
+      # once distribution credentials are configured (ADR-0005).
+      - name: Sign and verify macOS binaries
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          out="target/${{ matrix.target }}/release"
+          for bin in harbourlight-gen harbourlight-shell; do
+            codesign --force --sign - "$out/$bin"
+            codesign --verify --strict --verbose=2 "$out/$bin"
+          done
+
+      - name: Archive
+        run: |
+          set -euo pipefail
+          version=$(cargo metadata --no-deps --format-version 1 \
+            | jq -r '.packages[] | select(.name == "harbourlight-gen") | .version' | tr -d '\r')
+          name="Harbourlight_${version}_${{ matrix.target }}"
+          out="target/${{ matrix.target }}/release"
+          ext=""
+          [ "$RUNNER_OS" = Windows ] && ext=".exe"
+          stage="dist/$name"
+          mkdir -p "$stage"
+          cp "$out/harbourlight-gen$ext" "$out/harbourlight-shell$ext" \
+            LICENSE.md README.md "$stage/"
+          cd dist
+          if [ "${{ matrix.ext }}" = zip ]; then
+            7z a -tzip "$name.zip" "$name" >/dev/null
+          else
+            tar -czf "$name.tar.gz" "$name"
+          fi
+          ls -lh "$name.${{ matrix.ext }}"
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Harbourlight-${{ matrix.name }}-${{ github.run_number }}
+          path: dist/*.${{ matrix.ext }}
+          if-no-files-found: error
+          retention-days: 30
+
+      # Tag reaches the shell via env, never spliced into script text.
+      - name: Attach to release
+        if: inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "$TAG" dist/*.${{ matrix.ext }} --clobber
+
+  # Fan-in checksum job: if any platform leg fails, no SHA256SUMS file is
+  # written or uploaded.
+  checksums:
+    name: Checksums
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download packages
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: Harbourlight-*-${{ github.run_number }}
+          path: downloaded
+
+      - name: Write SHA256SUMS
+        run: |
+          set -euo pipefail
+          mkdir packages
+          find downloaded -type f \( -name '*.tar.gz' -o -name '*.zip' \) \
+            -exec cp {} packages/ \;
+          cd packages
+          shopt -s nullglob
+          archives=(*.tar.gz *.zip)
+          [ "${#archives[@]}" -gt 0 ] || { echo "::error::no archives found"; exit 1; }
+          printf '%s\n' "${archives[@]}" | sort | xargs -d '\n' sha256sum > SHA256SUMS
+          cat SHA256SUMS
+          sha256sum --check SHA256SUMS
+          lines=$(wc -l < SHA256SUMS)
+          [ "${#archives[@]}" -eq "$lines" ] || { echo "::error::$lines checksums for ${#archives[@]} packages"; exit 1; }
+
+      - name: Upload SHA256SUMS artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Harbourlight-SHA256SUMS-${{ github.run_number }}
+          path: packages/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Attach SHA256SUMS to release
+        if: inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "$TAG" packages/SHA256SUMS --clobber

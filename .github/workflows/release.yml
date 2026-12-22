@@ -31,3 +31,13 @@ jobs:
       app-id-secret-name: HARBOURLIGHT_CI_APP_ID
       private-key-secret-name: HARBOURLIGHT_CI_PRIVATE_KEY
     secrets: inherit
+
+  # Packages harbourlight-gen and harbourlight-shell for every supported
+  # platform and attaches the archives plus SHA256SUMS to the release.
+  package:
+    needs: release
+    uses: ./.github/workflows/package.yml
+    with:
+      tag: ${{ inputs.tag != '' && inputs.tag || github.ref_name }}
+      ref: ${{ inputs.tag != '' && inputs.tag || github.ref_name }}
+    secrets: inherit
