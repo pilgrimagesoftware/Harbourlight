@@ -118,6 +118,18 @@ pub fn rule_list_identifier(list: &FilterList) -> String {
     format!("{RULE_LIST_ID_PREFIX}.{slug}.{}", &hash[..16])
 }
 
+/// Return cached Harbourlight rule-list identifiers that are no longer active.
+/// Identifiers outside `RULE_LIST_ID_PREFIX` (such as Apple system rule lists)
+/// are never returned.
+pub fn stale_identifiers(existing: &[String], active: &[String]) -> Vec<String> {
+    let prefix = format!("{RULE_LIST_ID_PREFIX}.");
+    existing
+        .iter()
+        .filter(|id| id.starts_with(&prefix) && !active.contains(id))
+        .cloned()
+        .collect()
+}
+
 /// Compile Adblock Plus rules into Apple Content Blocking JSON.
 pub fn compile_content_blocking(rules: &[String]) -> Result<CompiledRules, BlockerError> {
     // `FilterSet::into_content_blocking` requires debug mode (`true`).
