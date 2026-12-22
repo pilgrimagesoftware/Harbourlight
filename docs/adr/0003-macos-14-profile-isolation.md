@@ -1,7 +1,7 @@
 ---
 id: ADR-0003
 title: macOS 14 minimum for per-app storage isolation
-status: proposed
+status: accepted
 date: 2026-12-20
 tags: [macos, windows, linux, isolation, security]
 ---

@@ -1,7 +1,7 @@
 ---
 id: ADR-0006
 title: Compile one cached WKContentRuleList per filter list
-status: proposed
+status: accepted
 date: 2026-12-21
 tags: [adblock, macos, performance, caching]
 ---
