@@ -1,3 +1,27 @@
+## [0.3.0] - 2026-12-22
+
+### 🚀 Features
+
+- *(blocker)* Add shared updatable EasyList/EasyPrivacy subscriptions
+- *(blocker)* Prune stale WKContentRuleListStore cache entries
+- *(gen)* Add Windows and Linux app generation targets
+
+### 🐛 Bug Fixes
+
+- *(gen)* Show full help and examples when invoked without args
+
+### 📚 Documentation
+
+- Mark ADR-0001 through ADR-0006 accepted
+- Accept ADR-0007 and include --blocklists in CLI example
+- Mark ADR-0008 accepted
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* Merge master into develop after v0.2.0
+- *(make)* Add run target for harbourlight-shell
+- Expand run-* targets
+- Rename license file
 ## [0.2.0] - 2026-12-22
 
 ### 🚀 Features
