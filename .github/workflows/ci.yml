@@ -1,4 +1,6 @@
-name: ci
+name: CI
+
+concurrency: ci
 
 on:
   push:
