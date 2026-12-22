@@ -1,11 +1,23 @@
-/// Executable name expected inside `Contents/MacOS/`.
+/// Executable name expected inside `Contents/MacOS/` and Linux app folders.
 pub const SHELL_EXECUTABLE_NAME: &str = "harbourlight-shell";
+
+/// Executable name expected inside Windows app folders.
+pub const WINDOWS_SHELL_EXECUTABLE_NAME: &str = "harbourlight-shell.exe";
 
 /// Icon resource stem referenced by `CFBundleIconFile`.
 pub const ICON_FILE_STEM: &str = "AppIcon";
 
 /// Icon resource filename inside `Contents/Resources/`.
 pub const ICON_FILE_NAME: &str = "AppIcon.icns";
+
+/// Icon resource filename stem inside Linux app folders.
+pub const LINUX_ICON_FILE_STEM: &str = "icon";
+
+/// Icon resource filename inside Windows app folders.
+pub const WINDOWS_ICON_FILE_NAME: &str = "icon.ico";
+
+/// Desktop Entry specification version written into Linux `.desktop` files.
+pub const DESKTOP_ENTRY_VERSION: &str = "1.5";
 
 /// Prefix for generated reverse-DNS bundle identifiers.
 pub const BUNDLE_ID_PREFIX: &str = "app.harbourlight.generated";

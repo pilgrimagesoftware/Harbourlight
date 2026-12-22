@@ -1,16 +1,25 @@
 use std::error::Error;
 
-use harbourlight_shell::{data_directory, load_blocklists, load_config};
+use harbourlight_shell::{
+    BlocklistSource, data_directory, load_blocklists_with_source, load_config,
+    shared_blocklists_dir,
+};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let exe = std::env::current_exe()?;
-    let exe_dir = exe.parent().ok_or("executable has no parent directory")?;
-    let config = load_config(exe_dir)?;
-    let lists = load_blocklists(exe_dir);
+    let exe_dir = exe
+        .parent()
+        .ok_or("executable has no parent directory")?
+        .to_path_buf();
+    let config = load_config(&exe_dir)?;
 
     tauri::Builder::default()
         .setup(move |app| {
+            let data_dir = app.path().data_dir().ok();
+            let shared_dir = data_dir.as_deref().map(shared_blocklists_dir);
+            let (lists, source) = load_blocklists_with_source(&exe_dir, shared_dir.as_deref());
+
             // Start on `about:blank` so the content blocker is attached before
             // the first request leaves the webview.
             let initial_url = WebviewUrl::External("about:blank".parse()?);
@@ -40,6 +49,12 @@ fn main() -> Result<(), Box<dyn Error>> {
             {
                 let _ = lists;
                 webview.navigate(config.url.clone())?;
+            }
+
+            if source != BlocklistSource::LocalOverride
+                && let Some(dir) = shared_dir
+            {
+                harbourlight_shell::updater::spawn_background_refresh(dir);
             }
             Ok(())
         })

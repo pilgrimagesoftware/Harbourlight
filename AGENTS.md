@@ -17,9 +17,10 @@ Open-source desktop home for web applications. **Your web. Your space.**
 ## Workflow
 
 - **Branching:** git-flow (`CONTRIBUTING.md`). Open PRs against `develop`; `master` holds released code and publishes `docs/site/` to GitHub Pages.
-- **Formatting & checks:**
+- **Formatting, running & checks:**
   ```sh
   make fmt    # nightly rustfmt
+  make run    # build and launch harbourlight-shell (override NAME, URL, PROFILE_ID)
   make ci     # fmt-check, clippy -D warnings, cargo test --workspace
   ```
 - **Rust conventions:** minimal external crate features, no unnecessary generics on public/inter-crate APIs, typed `thiserror` errors in library crates.

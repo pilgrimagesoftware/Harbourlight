@@ -42,19 +42,59 @@ Then open it from Finder or the terminal:
 open ~/Applications/Mail.app
 ```
 
+### Linux portable app and `.desktop` launcher
+
+```sh
+./target/release/harbourlight-gen \
+  --target linux \
+  --name "Mail" \
+  --url "https://mail.example.com/" \
+  --shell ./target/release/harbourlight-shell \
+  --icon ./path/to/icon.png \
+  --out ~/Apps
+```
+
+To show the app in your desktop launcher, copy the generated `.desktop` file:
+
+```sh
+cp ~/Apps/Mail/app.harbourlight.generated.mail.desktop ~/.local/share/applications/
+```
+
+Because `Exec=` and `Icon=` store absolute paths, regenerate with `--overwrite`
+if you move the app folder later.
+
+### Windows portable app and shortcut
+
+```powershell
+.\target\release\harbourlight-gen.exe `
+  --target windows `
+  --name "Mail" `
+  --url "https://mail.example.com/" `
+  --shell .\target\release\harbourlight-shell.exe `
+  --icon .\path\to\icon.ico `
+  --out "$env:LOCALAPPDATA\Programs\Harbourlight"
+```
+
+When run on Windows, `harbourlight-gen` creates `Mail.lnk` beside
+`harbourlight-shell.exe`. When cross-generating with `--target windows` from
+macOS or Linux, `.lnk` creation is skipped and the portable folder is still
+ready to run.
+
 ### Generator options
 
 | Flag | Required | Description |
 | --- | --- | --- |
-| `--name` | Yes | Display name for the app and `.app` bundle filename. |
+| `--name` | Yes | Display name for the app and bundle/folder filename. |
 | `--url` | Yes | Target `http` or `https` URL. |
 | `--shell` | Yes | Path to the prebuilt `harbourlight-shell` binary. |
+| `--target` | No | Output layout: `macos`, `linux`, or `windows` (defaults to host OS). |
 | `--out` | No | Output directory (defaults to `.`). |
-| `--icon` | No | `.icns` or `.png` icon (PNG conversion uses macOS `sips`/`iconutil`). |
-| `--bundle-id` | No | Explicit `CFBundleIdentifier` (derived from `--name` when omitted). |
+| `--icon` | No | `.icns`/`.png` on macOS, `.png`/`.svg` on Linux, `.ico` on Windows. |
+| `--blocklists` | No | Directory of `.txt` filter lists to bundle with the app. |
+| `--bundle-id` | No | Explicit reverse-DNS identifier (derived from `--name` when omitted). |
 | `--profile-id` | No | Explicit UUID for persistent storage (random UUID v4 when omitted). |
-| `--no-sign` | No | Skip ad-hoc codesigning. |
-| `--overwrite` | No | Replace an existing `.app` bundle at the destination path. |
+| `--no-sign` | No | Skip ad-hoc codesigning (macOS only). |
+| `--overwrite` | No | Replace an existing app bundle or folder at the destination path. |
 
 > **Tip:** To keep existing logins when regenerating an app, pass the same
 > `--profile-id` found in the existing bundle's

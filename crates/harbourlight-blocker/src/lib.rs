@@ -1,11 +1,17 @@
 //! Converts Adblock Plus filter syntax (EasyList/EasyPrivacy style) into
 //! Apple Content Blocking JSON suitable for `WKContentRuleList`.
 
+pub mod subscriptions;
+
 use adblock::engine::Engine;
 use adblock::lists::{FilterSet, ParseOptions};
 use adblock::request::Request;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+pub use subscriptions::{
+    DEFAULT_REFRESH_INTERVAL, DEFAULT_SUBSCRIPTIONS, FilterSubscription, is_stale,
+    validate_subscription_text,
+};
 use thiserror::Error;
 
 /// Optional single-file override placed beside `harbourlight.json`.
@@ -49,6 +55,8 @@ pub enum BlockerError {
     ConversionFailed,
     #[error("cannot serialize content-blocking JSON: {0}")]
     Serialize(#[from] serde_json::Error),
+    #[error("invalid filter subscription: {0}")]
+    InvalidSubscription(String),
 }
 
 /// Split raw filter-list text into rule lines, skipping blanks and comments.
@@ -116,6 +124,18 @@ pub fn rule_list_identifier(list: &FilterList) -> String {
     let slug = slugify(&list.name);
     let hash = content_hash(&list.rules);
     format!("{RULE_LIST_ID_PREFIX}.{slug}.{}", &hash[..16])
+}
+
+/// Return cached Harbourlight rule-list identifiers that are no longer active.
+/// Identifiers outside `RULE_LIST_ID_PREFIX` (such as Apple system rule lists)
+/// are never returned.
+pub fn stale_identifiers(existing: &[String], active: &[String]) -> Vec<String> {
+    let prefix = format!("{RULE_LIST_ID_PREFIX}.");
+    existing
+        .iter()
+        .filter(|id| id.starts_with(&prefix) && !active.contains(id))
+        .cloned()
+        .collect()
 }
 
 /// Compile Adblock Plus rules into Apple Content Blocking JSON.

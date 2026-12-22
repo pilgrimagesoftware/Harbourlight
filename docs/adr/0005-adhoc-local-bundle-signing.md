@@ -1,7 +1,7 @@
 ---
 id: ADR-0005
 title: Ad-hoc local signing for generated macOS bundles
-status: proposed
+status: accepted
 date: 2026-12-20
 tags: [macos, signing, gatekeeper, distribution]
 ---
