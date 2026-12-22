@@ -1,3 +1,19 @@
+## [0.2.0] - 2026-12-22
+
+### 🚀 Features
+
+- Add Linux WebKitGTK and Windows WebView2 content blockers
+
+### 🐛 Bug Fixes
+
+- Make FilterEngine Send+Sync and use webkit2gtk-sys filter store
+- Pin ruby-version 3.4 in docs-pages workflow
+- Set explicit read-only permissions in ci workflow
+- Wrap WebView2 Request/Uri/Method calls in unsafe
+
+### ⚙️ Miscellaneous Tasks
+
+- Trigger tag-release on push to master and pin 945accd
 # Changelog
 
 All notable changes to Harbourlight will be documented in this file.
