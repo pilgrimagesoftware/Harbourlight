@@ -24,10 +24,8 @@ fn scratch(tag: &str) -> PathBuf {
 
 #[test]
 fn finds_config_beside_executable_or_in_bundle_resources() {
-    let cases = [
-        ("beside", "harbourlight.json"),
-        ("bundle", "../Resources/harbourlight.json"),
-    ];
+    let cases = [("beside", "harbourlight.json"),
+                 ("bundle", "../Resources/harbourlight.json")];
     for (tag, rel) in cases {
         let exe_dir = scratch(tag).join("MacOS");
         let target = exe_dir.join(rel);
@@ -40,10 +38,7 @@ fn finds_config_beside_executable_or_in_bundle_resources() {
 #[test]
 fn missing_config_is_reported() {
     let exe_dir = scratch("missing");
-    assert!(matches!(
-        load_config(&exe_dir),
-        Err(ShellError::ConfigNotFound)
-    ));
+    assert!(matches!(load_config(&exe_dir), Err(ShellError::ConfigNotFound)));
 }
 
 #[test]
@@ -124,43 +119,30 @@ fn load_blocklists_with_source_enforces_precedence() {
 #[test]
 fn updater_helpers_validate_bounds_staleness_and_atomic_write() {
     assert_eq!(read_bounded(b"hello".as_slice(), 5).unwrap(), b"hello");
-    assert!(matches!(
-        read_bounded(b"hello!".as_slice(), 5),
-        Err(UpdateError::TooLarge)
-    ));
+    assert!(matches!(read_bounded(b"hello!".as_slice(), 5),
+                     Err(UpdateError::TooLarge)));
 
     let dir = scratch("updater-atomic");
     let path = write_atomic(&dir, "01-test.txt", "||ads.test^\n").unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), "||ads.test^\n");
     // No leftover temp files.
-    let entries: Vec<_> = fs::read_dir(&dir)
-        .unwrap()
-        .map(|e| e.unwrap().file_name())
-        .collect();
+    let entries: Vec<_> = fs::read_dir(&dir).unwrap()
+                                            .map(|e| e.unwrap().file_name())
+                                            .collect();
     assert_eq!(entries.len(), 1);
 
     // Fresh file does not need refresh; missing file does.
-    assert!(!needs_refresh(
-        &path,
-        SystemTime::now(),
-        Duration::from_secs(3600)
-    ));
-    assert!(needs_refresh(
-        &dir.join("missing.txt"),
-        SystemTime::now(),
-        Duration::from_secs(3600)
-    ));
+    assert!(!needs_refresh(&path, SystemTime::now(), Duration::from_secs(3600)));
+    assert!(needs_refresh(&dir.join("missing.txt"),
+                          SystemTime::now(),
+                          Duration::from_secs(3600)));
 
     // When all subscriptions are fresh, returns 0 without making requests.
-    let subs = [FilterSubscription {
-        name: "test",
-        file_name: "01-test.txt",
-        url: "https://invalid.example.invalid/list.txt",
-    }];
-    assert_eq!(
-        refresh_subscriptions_if_stale(&dir, &subs, Duration::from_secs(3600)),
-        0
-    );
+    let subs = [FilterSubscription { name:      "test",
+                                     file_name: "01-test.txt",
+                                     url:       "https://invalid.example.invalid/list.txt", }];
+    assert_eq!(refresh_subscriptions_if_stale(&dir, &subs, Duration::from_secs(3600)),
+               0);
 }
 
 #[test]

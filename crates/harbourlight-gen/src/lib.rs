@@ -35,9 +35,11 @@ impl TargetPlatform {
     pub fn host() -> Self {
         if cfg!(target_os = "windows") {
             Self::Windows
-        } else if cfg!(target_os = "linux") {
+        }
+        else if cfg!(target_os = "linux") {
             Self::Linux
-        } else {
+        }
+        else {
             Self::Macos
         }
     }
@@ -46,16 +48,16 @@ impl TargetPlatform {
 /// Inputs for generating a standalone app bundle or portable app folder.
 #[derive(Debug, Clone)]
 pub struct GenOptions {
-    pub name: String,
-    pub url: Url,
-    pub shell_bin: PathBuf,
+    pub name:       String,
+    pub url:        Url,
+    pub shell_bin:  PathBuf,
     pub output_dir: PathBuf,
-    pub icon: Option<PathBuf>,
+    pub icon:       Option<PathBuf>,
     pub blocklists: Option<PathBuf>,
-    pub bundle_id: Option<String>,
+    pub bundle_id:  Option<String>,
     pub profile_id: Option<Uuid>,
-    pub sign: bool,
-    pub overwrite: bool,
+    pub sign:       bool,
+    pub overwrite:  bool,
 }
 
 #[derive(Debug, Error)]
@@ -90,7 +92,7 @@ pub enum GenError {
 
 /// Removes a staging directory on drop unless disarmed after rename.
 pub(crate) struct CleanupDir {
-    path: PathBuf,
+    path:  PathBuf,
     armed: bool,
 }
 
@@ -114,13 +116,13 @@ impl Drop for CleanupDir {
 
 /// Validated inputs and paths shared across platform generators.
 pub(crate) struct PreparedApp {
-    pub(crate) config: AppConfig,
-    pub(crate) config_json: String,
-    pub(crate) bundle_id: String,
-    pub(crate) app_name: String,
+    pub(crate) config:          AppConfig,
+    pub(crate) config_json:     String,
+    pub(crate) bundle_id:       String,
+    pub(crate) app_name:        String,
     pub(crate) blocklist_files: Vec<PathBuf>,
-    pub(crate) final_path: PathBuf,
-    pub(crate) staging_path: PathBuf,
+    pub(crate) final_path:      PathBuf,
+    pub(crate) staging_path:    PathBuf,
 }
 
 /// Derive a reverse-DNS bundle identifier from a human-readable app name.
@@ -131,7 +133,8 @@ pub fn derive_bundle_id(name: &str) -> String {
         if ch.is_ascii_alphanumeric() {
             slug.push(ch.to_ascii_lowercase());
             last_dash = false;
-        } else if !slug.is_empty() && !last_dash {
+        }
+        else if !slug.is_empty() && !last_dash {
             slug.push('-');
             last_dash = true;
         }
@@ -139,7 +142,8 @@ pub fn derive_bundle_id(name: &str) -> String {
     let slug = slug.trim_matches('-');
     let slug = if slug.is_empty() {
         FALLBACK_BUNDLE_SLUG
-    } else {
+    }
+    else {
         slug
     };
     format!("{BUNDLE_ID_PREFIX}.{slug}")
@@ -147,15 +151,15 @@ pub fn derive_bundle_id(name: &str) -> String {
 
 /// Sanitize an app name for use as a bundle or folder stem.
 pub fn sanitize_app_file_name(name: &str) -> String {
-    let cleaned: String = name
-        .chars()
-        .filter(|ch| !matches!(ch, '/' | '\\' | ':' | '\0'))
-        .filter(|ch| !ch.is_control())
-        .collect();
+    let cleaned: String = name.chars()
+                              .filter(|ch| !matches!(ch, '/' | '\\' | ':' | '\0'))
+                              .filter(|ch| !ch.is_control())
+                              .collect();
     let trimmed = cleaned.trim().trim_matches('.');
     if trimmed.is_empty() {
         FALLBACK_APP_NAME.to_owned()
-    } else {
+    }
+    else {
         trimmed.to_owned()
     }
 }
@@ -163,9 +167,8 @@ pub fn sanitize_app_file_name(name: &str) -> String {
 fn validate_bundle_id(bundle_id: &str) -> Result<(), GenError> {
     let trimmed = bundle_id.trim();
     if trimmed.is_empty()
-        || !trimmed
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_'))
+       || !trimmed.chars()
+                  .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_'))
     {
         return Err(GenError::InvalidBundleId(bundle_id.to_owned()));
     }
@@ -179,10 +182,8 @@ pub(crate) fn run_command(mut cmd: Command, label: &str) -> Result<(), GenError>
         return Ok(());
     }
     let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-    Err(GenError::CommandFailed {
-        command: label.to_owned(),
-        stderr,
-    })
+    Err(GenError::CommandFailed { command: label.to_owned(),
+                                  stderr })
 }
 
 #[cfg(unix)]
@@ -202,17 +203,16 @@ fn collect_blocklists(src_dir: &Path) -> Result<Vec<PathBuf>, GenError> {
     if !src_dir.is_dir() {
         return Err(GenError::BlocklistsNotFound(src_dir.to_path_buf()));
     }
-    let mut files: Vec<PathBuf> = fs::read_dir(src_dir)?
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.is_file()
+    let mut files: Vec<PathBuf> = fs::read_dir(src_dir)?.filter_map(Result::ok)
+                                                        .map(|entry| entry.path())
+                                                        .filter(|path| {
+                                                            path.is_file()
                 && path
                     .extension()
                     .and_then(OsStr::to_str)
                     .is_some_and(|ext| ext.eq_ignore_ascii_case("txt"))
-        })
-        .collect();
+                                                        })
+                                                        .collect();
     files.sort();
     if files.is_empty() {
         return Err(GenError::NoBlocklists(src_dir.to_path_buf()));
@@ -232,11 +232,9 @@ pub(crate) fn install_blocklists(files: &[PathBuf], resources_dir: &Path) -> Res
 }
 
 pub(crate) fn prepare_app(opts: &GenOptions, suffix: &str) -> Result<PreparedApp, GenError> {
-    let config = AppConfig {
-        name: opts.name.clone(),
-        url: opts.url.clone(),
-        profile_id: opts.profile_id.unwrap_or_else(Uuid::new_v4),
-    };
+    let config = AppConfig { name:       opts.name.clone(),
+                             url:        opts.url.clone(),
+                             profile_id: opts.profile_id.unwrap_or_else(Uuid::new_v4), };
     let config_json = serde_json::to_string_pretty(&config)?;
     // Reuse harbourlight-config's validation rules without duplicating them.
     let config = AppConfig::from_json(&config_json)?;
@@ -250,10 +248,9 @@ pub(crate) fn prepare_app(opts: &GenOptions, suffix: &str) -> Result<PreparedApp
         None => Vec::new(),
     };
 
-    let bundle_id = opts
-        .bundle_id
-        .clone()
-        .unwrap_or_else(|| derive_bundle_id(&config.name));
+    let bundle_id = opts.bundle_id
+                        .clone()
+                        .unwrap_or_else(|| derive_bundle_id(&config.name));
     validate_bundle_id(&bundle_id)?;
 
     fs::create_dir_all(&opts.output_dir)?;
@@ -263,25 +260,19 @@ pub(crate) fn prepare_app(opts: &GenOptions, suffix: &str) -> Result<PreparedApp
         return Err(GenError::OutputExists(final_path));
     }
 
-    let staging_path = opts
-        .output_dir
-        .join(format!(".{app_name}.tmp-{}{suffix}", Uuid::new_v4()));
-    Ok(PreparedApp {
-        config,
-        config_json,
-        bundle_id,
-        app_name,
-        blocklist_files,
-        final_path,
-        staging_path,
-    })
+    let staging_path = opts.output_dir
+                           .join(format!(".{app_name}.tmp-{}{suffix}", Uuid::new_v4()));
+    Ok(PreparedApp { config,
+                     config_json,
+                     bundle_id,
+                     app_name,
+                     blocklist_files,
+                     final_path,
+                     staging_path })
 }
 
-pub(crate) fn finalize_staging(
-    mut cleanup: CleanupDir,
-    staging: &Path,
-    final_path: &Path,
-) -> Result<PathBuf, GenError> {
+pub(crate) fn finalize_staging(mut cleanup: CleanupDir, staging: &Path, final_path: &Path)
+                               -> Result<PathBuf, GenError> {
     if final_path.exists() {
         fs::remove_dir_all(final_path)?;
     }

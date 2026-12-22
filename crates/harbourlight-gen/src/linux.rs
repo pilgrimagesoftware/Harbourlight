@@ -16,10 +16,9 @@ fn install_linux_icon(icon_src: &Path, app_dir: &Path) -> Result<String, GenErro
     if !icon_src.is_file() {
         return Err(GenError::IconNotFound(icon_src.to_path_buf()));
     }
-    let ext = icon_src
-        .extension()
-        .and_then(OsStr::to_str)
-        .map(str::to_ascii_lowercase);
+    let ext = icon_src.extension()
+                      .and_then(OsStr::to_str)
+                      .map(str::to_ascii_lowercase);
     let file_name = match ext.as_deref() {
         Some("png") => format!("{LINUX_ICON_FILE_STEM}.png"),
         Some("svg") => format!("{LINUX_ICON_FILE_STEM}.svg"),
@@ -64,12 +63,9 @@ fn desktop_exec_quote(path: &Path) -> String {
 }
 
 /// Render a freedesktop `.desktop` entry pointing at `exec_path`.
-pub fn render_desktop_entry(
-    name: &str,
-    exec_path: &Path,
-    icon_path: Option<&Path>,
-    wm_class: &str,
-) -> String {
+pub fn render_desktop_entry(name: &str, exec_path: &Path, icon_path: Option<&Path>,
+                            wm_class: &str)
+                            -> String {
     let escaped_name = desktop_string_escape(name);
     let quoted_exec = desktop_exec_quote(exec_path);
     let escaped_wm_class = desktop_string_escape(wm_class);
@@ -78,7 +74,7 @@ pub fn render_desktop_entry(
         None => String::new(),
     };
     format!(
-        "[Desktop Entry]\n\
+            "[Desktop Entry]\n\
 Type=Application\n\
 Version={DESKTOP_ENTRY_VERSION}\n\
 Name={escaped_name}\n\
@@ -116,16 +112,12 @@ pub fn generate_linux_app(opts: &GenOptions) -> Result<PathBuf, GenError> {
     let abs_final = abs_out.join(&app.app_name);
     let abs_exec = abs_final.join(SHELL_EXECUTABLE_NAME);
     let abs_icon = icon_name.as_deref().map(|name| abs_final.join(name));
-    let desktop = render_desktop_entry(
-        &app.config.name,
-        &abs_exec,
-        abs_icon.as_deref(),
-        &app.bundle_id,
-    );
-    fs::write(
-        app.staging_path.join(format!("{}.desktop", app.bundle_id)),
-        desktop,
-    )?;
+    let desktop = render_desktop_entry(&app.config.name,
+                                       &abs_exec,
+                                       abs_icon.as_deref(),
+                                       &app.bundle_id);
+    fs::write(app.staging_path.join(format!("{}.desktop", app.bundle_id)),
+              desktop)?;
 
     finalize_staging(cleanup, &app.staging_path, &app.final_path)
 }

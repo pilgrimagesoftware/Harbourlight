@@ -42,15 +42,14 @@ pub fn render_info_plist(name: &str, bundle_id: &str, has_icon: bool) -> String 
     let escaped_name = xml_escape(name);
     let escaped_id = xml_escape(bundle_id);
     let icon_entry = if has_icon {
-        format!(
-            "  <key>CFBundleIconFile</key>\n  <string>{}</string>\n",
-            xml_escape(ICON_FILE_STEM)
-        )
-    } else {
+        format!("  <key>CFBundleIconFile</key>\n  <string>{}</string>\n",
+                xml_escape(ICON_FILE_STEM))
+    }
+    else {
         String::new()
     };
     format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?>
+            r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
@@ -83,10 +82,9 @@ fn install_icon(icon_src: &Path, resources_dir: &Path) -> Result<(), GenError> {
         return Err(GenError::IconNotFound(icon_src.to_path_buf()));
     }
     let dest = resources_dir.join(ICON_FILE_NAME);
-    let ext = icon_src
-        .extension()
-        .and_then(OsStr::to_str)
-        .map(str::to_ascii_lowercase);
+    let ext = icon_src.extension()
+                      .and_then(OsStr::to_str)
+                      .map(str::to_ascii_lowercase);
     match ext.as_deref() {
         Some("icns") => {
             fs::copy(icon_src, dest)?;
@@ -99,11 +97,8 @@ fn install_icon(icon_src: &Path, resources_dir: &Path) -> Result<(), GenError> {
 
 #[cfg(target_os = "macos")]
 fn convert_png_to_icns(src: &Path, dest: &Path) -> Result<(), GenError> {
-    let iconset_dir = std::env::temp_dir().join(format!(
-        "hl-iconset-{}-{}",
-        std::process::id(),
-        Uuid::new_v4()
-    ));
+    let iconset_dir =
+        std::env::temp_dir().join(format!("hl-iconset-{}-{}", std::process::id(), Uuid::new_v4()));
     let iconset_dir = iconset_dir.with_extension("iconset");
     fs::create_dir_all(&iconset_dir)?;
     let _cleanup = CleanupDir::new(iconset_dir.clone());
@@ -112,9 +107,9 @@ fn convert_png_to_icns(src: &Path, dest: &Path) -> Result<(), GenError> {
         let out_name = format!("icon_{size}x{size}.png");
         let mut cmd = Command::new("sips");
         cmd.args(["-z", &size.to_string(), &size.to_string()])
-            .arg(src)
-            .arg("--out")
-            .arg(iconset_dir.join(out_name));
+           .arg(src)
+           .arg("--out")
+           .arg(iconset_dir.join(out_name));
         run_command(cmd, "sips")?;
 
         if size <= 256 {
@@ -122,18 +117,18 @@ fn convert_png_to_icns(src: &Path, dest: &Path) -> Result<(), GenError> {
             let out_name = format!("icon_{size}x{size}@2x.png");
             let mut cmd = Command::new("sips");
             cmd.args(["-z", &dbl.to_string(), &dbl.to_string()])
-                .arg(src)
-                .arg("--out")
-                .arg(iconset_dir.join(out_name));
+               .arg(src)
+               .arg("--out")
+               .arg(iconset_dir.join(out_name));
             run_command(cmd, "sips")?;
         }
     }
 
     let mut cmd = Command::new("iconutil");
     cmd.args(["-c", "icns"])
-        .arg(&iconset_dir)
-        .arg("-o")
-        .arg(dest);
+       .arg(&iconset_dir)
+       .arg("-o")
+       .arg(dest);
     run_command(cmd, "iconutil")
 }
 
@@ -174,7 +169,8 @@ pub fn generate_macos_bundle(opts: &GenOptions) -> Result<PathBuf, GenError> {
     let has_icon = if let Some(icon) = opts.icon.as_deref() {
         install_icon(icon, &resources_dir)?;
         true
-    } else {
+    }
+    else {
         false
     };
 

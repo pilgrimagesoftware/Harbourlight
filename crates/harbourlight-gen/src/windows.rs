@@ -17,10 +17,9 @@ fn install_windows_icon(icon_src: &Path, app_dir: &Path) -> Result<String, GenEr
     if !icon_src.is_file() {
         return Err(GenError::IconNotFound(icon_src.to_path_buf()));
     }
-    let ext = icon_src
-        .extension()
-        .and_then(OsStr::to_str)
-        .map(str::to_ascii_lowercase);
+    let ext = icon_src.extension()
+                      .and_then(OsStr::to_str)
+                      .map(str::to_ascii_lowercase);
     match ext.as_deref() {
         Some("ico") => {
             fs::copy(icon_src, app_dir.join(WINDOWS_ICON_FILE_NAME))?;
@@ -31,13 +30,9 @@ fn install_windows_icon(icon_src: &Path, app_dir: &Path) -> Result<String, GenEr
 }
 
 #[cfg(target_os = "windows")]
-fn create_windows_shortcut(
-    lnk_path: &Path,
-    target_path: &Path,
-    work_dir: &Path,
-    description: &str,
-    icon_path: Option<&Path>,
-) -> Result<(), GenError> {
+fn create_windows_shortcut(lnk_path: &Path, target_path: &Path, work_dir: &Path,
+                           description: &str, icon_path: Option<&Path>)
+                           -> Result<(), GenError> {
     let script = "\
 $shell = New-Object -ComObject WScript.Shell; \
 $shortcut = $shell.CreateShortcut($env:HL_LNK_PATH); \
@@ -48,26 +43,23 @@ if ($env:HL_ICON_PATH) { $shortcut.IconLocation = $env:HL_ICON_PATH }; \
 $shortcut.Save()";
     let mut cmd = Command::new("powershell");
     cmd.args(["-NoProfile", "-NonInteractive", "-Command", script])
-        .env("HL_LNK_PATH", lnk_path)
-        .env("HL_TARGET_PATH", target_path)
-        .env("HL_WORK_DIR", work_dir)
-        .env("HL_DESC", description);
+       .env("HL_LNK_PATH", lnk_path)
+       .env("HL_TARGET_PATH", target_path)
+       .env("HL_WORK_DIR", work_dir)
+       .env("HL_DESC", description);
     if let Some(icon) = icon_path {
         cmd.env("HL_ICON_PATH", icon);
-    } else {
+    }
+    else {
         cmd.env("HL_ICON_PATH", "");
     }
     run_command(cmd, "powershell")
 }
 
 #[cfg(not(target_os = "windows"))]
-fn create_windows_shortcut(
-    _lnk_path: &Path,
-    _target_path: &Path,
-    _work_dir: &Path,
-    _description: &str,
-    _icon_path: Option<&Path>,
-) -> Result<(), GenError> {
+fn create_windows_shortcut(_lnk_path: &Path, _target_path: &Path, _work_dir: &Path,
+                           _description: &str, _icon_path: Option<&Path>)
+                           -> Result<(), GenError> {
     eprintln!("harbourlight-gen: skipping .lnk shortcut creation on non-Windows host");
     Ok(())
 }
@@ -99,13 +91,11 @@ pub fn generate_windows_app(opts: &GenOptions) -> Result<PathBuf, GenError> {
     let abs_exec = abs_final.join(WINDOWS_SHELL_EXECUTABLE_NAME);
     let abs_icon = icon_name.as_deref().map(|name| abs_final.join(name));
     let lnk_path = abs_final.join(format!("{}.lnk", app.app_name));
-    create_windows_shortcut(
-        &lnk_path,
-        &abs_exec,
-        &abs_final,
-        &app.config.name,
-        abs_icon.as_deref(),
-    )?;
+    create_windows_shortcut(&lnk_path,
+                            &abs_exec,
+                            &abs_final,
+                            &app.config.name,
+                            abs_icon.as_deref())?;
 
     Ok(final_dir)
 }
