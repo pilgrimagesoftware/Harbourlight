@@ -1,6 +1,6 @@
 use harbourlight_blocker::{
-    FilterList, compile_content_blocking, content_hash, count_block_actions, default_filter_list,
-    default_rules, parse_filter_list, rule_list_identifier,
+    FilterEngine, FilterList, compile_content_blocking, content_hash, count_block_actions,
+    default_filter_list, default_rules, parse_filter_list, rule_list_identifier,
 };
 
 #[test]
@@ -64,4 +64,45 @@ fn rule_list_identifier_is_stable_and_tracks_content() {
     };
     let id = rule_list_identifier(&named);
     assert!(id.starts_with("app.harbourlight.blocker.easylist-main."));
+}
+
+#[test]
+fn filter_engine_blocks_matching_requests_and_honors_exceptions() {
+    let lists = vec![
+        default_filter_list(),
+        FilterList {
+            name: "custom".to_owned(),
+            rules: vec![
+                "||ads.example.com^".to_owned(),
+                "@@||ads.example.com/ok.js".to_owned(),
+            ],
+        },
+    ];
+    let engine = FilterEngine::from_lists(&lists);
+    fn assert_send_sync<T: Send + Sync>() {}
+    assert_send_sync::<FilterEngine>();
+    assert!(engine.should_block(
+        "https://stats.g.doubleclick.net/dc.js",
+        "https://app.example.org/",
+        "script",
+        "GET",
+    ));
+    assert!(engine.should_block(
+        "https://ads.example.com/banner.js",
+        "https://app.example.org/",
+        "script",
+        "GET",
+    ));
+    assert!(!engine.should_block(
+        "https://ads.example.com/ok.js",
+        "https://app.example.org/",
+        "script",
+        "GET",
+    ));
+    assert!(!engine.should_block(
+        "https://app.example.org/app.js",
+        "https://app.example.org/",
+        "script",
+        "GET",
+    ));
 }
