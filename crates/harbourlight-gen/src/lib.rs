@@ -1,12 +1,12 @@
-//! Generate standalone macOS `.app` bundles from the prebuilt Harbourlight
-//! runtime shell.
+//! Generate standalone Harbourlight app bundles and portable app folders for
+//! macOS (`.app`), Linux (`.desktop`), and Windows (`.exe` + `.lnk`).
 
 pub mod constants;
 
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 use std::process::Command;
 
 use harbourlight_config::{AppConfig, CONFIG_FILE_NAME, ConfigError};
@@ -15,9 +15,31 @@ use url::Url;
 use uuid::Uuid;
 
 use crate::constants::{
-    BUNDLE_ID_PREFIX, DEFAULT_BUNDLE_VERSION, FALLBACK_APP_NAME, FALLBACK_BUNDLE_SLUG,
-    ICON_FILE_NAME, ICON_FILE_STEM, MIN_MACOS_VERSION, SHELL_EXECUTABLE_NAME,
+    BUNDLE_ID_PREFIX, DEFAULT_BUNDLE_VERSION, DESKTOP_ENTRY_VERSION, FALLBACK_APP_NAME,
+    FALLBACK_BUNDLE_SLUG, ICON_FILE_NAME, ICON_FILE_STEM, LINUX_ICON_FILE_STEM, MIN_MACOS_VERSION,
+    SHELL_EXECUTABLE_NAME, WINDOWS_ICON_FILE_NAME, WINDOWS_SHELL_EXECUTABLE_NAME,
 };
+
+/// Target operating system layout produced by `harbourlight-gen`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TargetPlatform {
+    Macos,
+    Linux,
+    Windows,
+}
+
+impl TargetPlatform {
+    /// Return the default target matching the current host OS.
+    pub fn host() -> Self {
+        if cfg!(target_os = "windows") {
+            Self::Windows
+        } else if cfg!(target_os = "linux") {
+            Self::Linux
+        } else {
+            Self::Macos
+        }
+    }
+}
 
 /// Inputs for generating a standalone macOS `.app` bundle.
 #[derive(Debug, Clone)]
@@ -193,7 +215,7 @@ fn validate_bundle_id(bundle_id: &str) -> Result<(), GenError> {
     Ok(())
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 fn run_command(mut cmd: Command, label: &str) -> Result<(), GenError> {
     let output = cmd.output()?;
     if output.status.success() {
@@ -328,8 +350,154 @@ fn install_blocklists(files: &[PathBuf], resources_dir: &Path) -> Result<(), Gen
     Ok(())
 }
 
-/// Build a standalone macOS `.app` bundle and return its path.
-pub fn generate_macos_bundle(opts: &GenOptions) -> Result<PathBuf, GenError> {
+fn install_linux_icon(icon_src: &Path, app_dir: &Path) -> Result<String, GenError> {
+    if !icon_src.is_file() {
+        return Err(GenError::IconNotFound(icon_src.to_path_buf()));
+    }
+    let ext = icon_src
+        .extension()
+        .and_then(OsStr::to_str)
+        .map(str::to_ascii_lowercase);
+    let file_name = match ext.as_deref() {
+        Some("png") => format!("{LINUX_ICON_FILE_STEM}.png"),
+        Some("svg") => format!("{LINUX_ICON_FILE_STEM}.svg"),
+        _ => return Err(GenError::UnsupportedIconFormat(icon_src.to_path_buf())),
+    };
+    fs::copy(icon_src, app_dir.join(&file_name))?;
+    Ok(file_name)
+}
+
+fn install_windows_icon(icon_src: &Path, app_dir: &Path) -> Result<String, GenError> {
+    if !icon_src.is_file() {
+        return Err(GenError::IconNotFound(icon_src.to_path_buf()));
+    }
+    let ext = icon_src
+        .extension()
+        .and_then(OsStr::to_str)
+        .map(str::to_ascii_lowercase);
+    match ext.as_deref() {
+        Some("ico") => {
+            fs::copy(icon_src, app_dir.join(WINDOWS_ICON_FILE_NAME))?;
+            Ok(WINDOWS_ICON_FILE_NAME.to_owned())
+        }
+        _ => Err(GenError::UnsupportedIconFormat(icon_src.to_path_buf())),
+    }
+}
+
+/// Escape text for freedesktop Desktop Entry localestring values (`Name=`).
+fn desktop_string_escape(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// Quote an executable path for a freedesktop Desktop Entry `Exec=` value.
+fn desktop_exec_quote(path: &Path) -> String {
+    let raw = path.to_string_lossy();
+    let mut out = String::with_capacity(raw.len() + 2);
+    out.push('"');
+    for ch in raw.chars() {
+        match ch {
+            '"' | '`' | '$' | '\\' => {
+                out.push('\\');
+                out.push(ch);
+            }
+            '%' => out.push_str("%%"),
+            other => out.push(other),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// Render a freedesktop `.desktop` entry pointing at `exec_path`.
+pub fn render_desktop_entry(
+    name: &str,
+    exec_path: &Path,
+    icon_path: Option<&Path>,
+    wm_class: &str,
+) -> String {
+    let escaped_name = desktop_string_escape(name);
+    let quoted_exec = desktop_exec_quote(exec_path);
+    let escaped_wm_class = desktop_string_escape(wm_class);
+    let icon_line = match icon_path {
+        Some(path) => format!("Icon={}\n", desktop_string_escape(&path.to_string_lossy())),
+        None => String::new(),
+    };
+    format!(
+        "[Desktop Entry]\n\
+Type=Application\n\
+Version={DESKTOP_ENTRY_VERSION}\n\
+Name={escaped_name}\n\
+Exec={quoted_exec}\n\
+Terminal=false\n\
+Categories=Network;WebBrowser;\n\
+StartupWMClass={escaped_wm_class}\n\
+{icon_line}"
+    )
+}
+
+#[cfg(target_os = "windows")]
+fn create_windows_shortcut(
+    lnk_path: &Path,
+    target_path: &Path,
+    work_dir: &Path,
+    description: &str,
+    icon_path: Option<&Path>,
+) -> Result<(), GenError> {
+    let script = "\
+$shell = New-Object -ComObject WScript.Shell; \
+$shortcut = $shell.CreateShortcut($env:HL_LNK_PATH); \
+$shortcut.TargetPath = $env:HL_TARGET_PATH; \
+$shortcut.WorkingDirectory = $env:HL_WORK_DIR; \
+$shortcut.Description = $env:HL_DESC; \
+if ($env:HL_ICON_PATH) { $shortcut.IconLocation = $env:HL_ICON_PATH }; \
+$shortcut.Save()";
+    let mut cmd = Command::new("powershell");
+    cmd.args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .env("HL_LNK_PATH", lnk_path)
+        .env("HL_TARGET_PATH", target_path)
+        .env("HL_WORK_DIR", work_dir)
+        .env("HL_DESC", description);
+    if let Some(icon) = icon_path {
+        cmd.env("HL_ICON_PATH", icon);
+    } else {
+        cmd.env("HL_ICON_PATH", "");
+    }
+    run_command(cmd, "powershell")
+}
+
+#[cfg(not(target_os = "windows"))]
+fn create_windows_shortcut(
+    _lnk_path: &Path,
+    _target_path: &Path,
+    _work_dir: &Path,
+    _description: &str,
+    _icon_path: Option<&Path>,
+) -> Result<(), GenError> {
+    eprintln!("harbourlight-gen: skipping .lnk shortcut creation on non-Windows host");
+    Ok(())
+}
+
+struct PreparedApp {
+    config: AppConfig,
+    config_json: String,
+    bundle_id: String,
+    app_name: String,
+    blocklist_files: Vec<PathBuf>,
+    final_path: PathBuf,
+    staging_path: PathBuf,
+}
+
+fn prepare_app(opts: &GenOptions, suffix: &str) -> Result<PreparedApp, GenError> {
     let config = AppConfig {
         name: opts.name.clone(),
         url: opts.url.clone(),
@@ -356,17 +524,53 @@ pub fn generate_macos_bundle(opts: &GenOptions) -> Result<PathBuf, GenError> {
 
     fs::create_dir_all(&opts.output_dir)?;
     let app_name = sanitize_app_file_name(&config.name);
-    let final_path = opts.output_dir.join(format!("{app_name}.app"));
+    let final_path = opts.output_dir.join(format!("{app_name}{suffix}"));
     if final_path.exists() && !opts.overwrite {
         return Err(GenError::OutputExists(final_path));
     }
 
     let staging_path = opts
         .output_dir
-        .join(format!(".{app_name}.tmp-{}.app", Uuid::new_v4()));
-    let mut cleanup = CleanupDir::new(staging_path.clone());
+        .join(format!(".{app_name}.tmp-{}{suffix}", Uuid::new_v4()));
+    Ok(PreparedApp {
+        config,
+        config_json,
+        bundle_id,
+        app_name,
+        blocklist_files,
+        final_path,
+        staging_path,
+    })
+}
 
-    let contents_dir = staging_path.join("Contents");
+fn finalize_staging(
+    mut cleanup: CleanupDir,
+    staging: &Path,
+    final_path: &Path,
+) -> Result<PathBuf, GenError> {
+    if final_path.exists() {
+        fs::remove_dir_all(final_path)?;
+    }
+    fs::rename(staging, final_path)?;
+    cleanup.disarm();
+    Ok(final_path.to_path_buf())
+}
+
+/// Build a standalone app for `target` and return its output path.
+pub fn generate_app(opts: &GenOptions, target: TargetPlatform) -> Result<PathBuf, GenError> {
+    match target {
+        TargetPlatform::Macos => generate_macos_bundle(opts),
+        TargetPlatform::Linux => generate_linux_app(opts),
+        TargetPlatform::Windows => generate_windows_app(opts),
+    }
+}
+
+/// Build a standalone macOS `.app` bundle and return its path.
+pub fn generate_macos_bundle(opts: &GenOptions) -> Result<PathBuf, GenError> {
+    let app = prepare_app(opts, ".app")?;
+    let cleanup = CleanupDir::new(app.staging_path.clone());
+
+    let contents_dir = app.staging_path.join("Contents");
     let macos_dir = contents_dir.join("MacOS");
     let resources_dir = contents_dir.join("Resources");
     fs::create_dir_all(&macos_dir)?;
@@ -376,7 +580,7 @@ pub fn generate_macos_bundle(opts: &GenOptions) -> Result<PathBuf, GenError> {
     fs::copy(&opts.shell_bin, &exe_dest)?;
     mark_executable(&exe_dest)?;
 
-    fs::write(resources_dir.join(CONFIG_FILE_NAME), config_json)?;
+    fs::write(resources_dir.join(CONFIG_FILE_NAME), &app.config_json)?;
 
     let has_icon = if let Some(icon) = opts.icon.as_deref() {
         install_icon(icon, &resources_dir)?;
@@ -385,22 +589,94 @@ pub fn generate_macos_bundle(opts: &GenOptions) -> Result<PathBuf, GenError> {
         false
     };
 
-    if !blocklist_files.is_empty() {
-        install_blocklists(&blocklist_files, &resources_dir)?;
+    if !app.blocklist_files.is_empty() {
+        install_blocklists(&app.blocklist_files, &resources_dir)?;
     }
 
-    let plist = render_info_plist(&config.name, &bundle_id, has_icon);
+    let plist = render_info_plist(&app.config.name, &app.bundle_id, has_icon);
     fs::write(contents_dir.join("Info.plist"), plist)?;
 
     if opts.sign {
-        adhoc_sign(&staging_path)?;
+        adhoc_sign(&app.staging_path)?;
     }
 
-    if final_path.exists() {
-        fs::remove_dir_all(&final_path)?;
-    }
-    fs::rename(&staging_path, &final_path)?;
-    cleanup.disarm();
+    finalize_staging(cleanup, &app.staging_path, &app.final_path)
+}
 
-    Ok(final_path)
+/// Build a standalone Linux portable app directory with a freedesktop
+/// `.desktop` launcher entry and return the directory path.
+pub fn generate_linux_app(opts: &GenOptions) -> Result<PathBuf, GenError> {
+    let app = prepare_app(opts, "")?;
+    let cleanup = CleanupDir::new(app.staging_path.clone());
+    fs::create_dir_all(&app.staging_path)?;
+
+    let exe_dest = app.staging_path.join(SHELL_EXECUTABLE_NAME);
+    fs::copy(&opts.shell_bin, &exe_dest)?;
+    mark_executable(&exe_dest)?;
+
+    fs::write(app.staging_path.join(CONFIG_FILE_NAME), &app.config_json)?;
+
+    let icon_name = match opts.icon.as_deref() {
+        Some(icon) => Some(install_linux_icon(icon, &app.staging_path)?),
+        None => None,
+    };
+
+    if !app.blocklist_files.is_empty() {
+        install_blocklists(&app.blocklist_files, &app.staging_path)?;
+    }
+
+    let abs_out = fs::canonicalize(&opts.output_dir).unwrap_or_else(|_| opts.output_dir.clone());
+    let abs_final = abs_out.join(&app.app_name);
+    let abs_exec = abs_final.join(SHELL_EXECUTABLE_NAME);
+    let abs_icon = icon_name.as_deref().map(|name| abs_final.join(name));
+    let desktop = render_desktop_entry(
+        &app.config.name,
+        &abs_exec,
+        abs_icon.as_deref(),
+        &app.bundle_id,
+    );
+    fs::write(
+        app.staging_path.join(format!("{}.desktop", app.bundle_id)),
+        desktop,
+    )?;
+
+    finalize_staging(cleanup, &app.staging_path, &app.final_path)
+}
+
+/// Build a standalone Windows portable app directory and, on Windows hosts,
+/// create `<Name>.lnk` pointing at `harbourlight-shell.exe`.
+pub fn generate_windows_app(opts: &GenOptions) -> Result<PathBuf, GenError> {
+    let app = prepare_app(opts, "")?;
+    let cleanup = CleanupDir::new(app.staging_path.clone());
+    fs::create_dir_all(&app.staging_path)?;
+
+    let exe_dest = app.staging_path.join(WINDOWS_SHELL_EXECUTABLE_NAME);
+    fs::copy(&opts.shell_bin, &exe_dest)?;
+
+    fs::write(app.staging_path.join(CONFIG_FILE_NAME), &app.config_json)?;
+
+    let icon_name = match opts.icon.as_deref() {
+        Some(icon) => Some(install_windows_icon(icon, &app.staging_path)?),
+        None => None,
+    };
+
+    if !app.blocklist_files.is_empty() {
+        install_blocklists(&app.blocklist_files, &app.staging_path)?;
+    }
+
+    let final_dir = finalize_staging(cleanup, &app.staging_path, &app.final_path)?;
+
+    let abs_final = fs::canonicalize(&final_dir).unwrap_or_else(|_| final_dir.clone());
+    let abs_exec = abs_final.join(WINDOWS_SHELL_EXECUTABLE_NAME);
+    let abs_icon = icon_name.as_deref().map(|name| abs_final.join(name));
+    let lnk_path = abs_final.join(format!("{}.lnk", app.app_name));
+    create_windows_shortcut(
+        &lnk_path,
+        &abs_exec,
+        &abs_final,
+        &app.config.name,
+        abs_icon.as_deref(),
+    )?;
+
+    Ok(final_dir)
 }

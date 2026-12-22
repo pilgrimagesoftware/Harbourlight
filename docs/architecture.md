@@ -10,7 +10,7 @@ without compiling Rust.
 | --- | --- | --- |
 | `harbourlight-config` | Parses and validates `harbourlight.json` (`name`, `url`, `profile_id`). | `serde`, `serde_json`, `thiserror`, `url`, `uuid` |
 | `harbourlight-shell` | Runs one Tauri 2 window per generated app with isolated storage, native content blocking, and background filter-list refresh. | `tauri` 2, `reqwest` (`blocking`, `native-tls`), `harbourlight-config`, `harbourlight-blocker` |
-| `harbourlight-gen` | Creates a standalone macOS `.app` bundle from a prebuilt shell binary, config, icon, optional filter lists, and `Info.plist`. | `clap`, `harbourlight-config`, `serde_json`, `thiserror`, `url`, `uuid` |
+| `harbourlight-gen` | Creates standalone macOS `.app` bundles, Linux portable folders (`.desktop`), and Windows portable folders (`.exe` + `.lnk`). | `clap`, `harbourlight-config`, `serde_json`, `thiserror`, `url`, `uuid` |
 | `harbourlight-blocker` | Parses Adblock Plus filter syntax, converts rules to Apple Content Blocking JSON, and defines subscription metadata/validation. | `adblock` 0.13.10 (`content-blocking`), `serde_json`, `sha2`, `thiserror` |
 
 ## Runtime startup flow (macOS)
@@ -38,30 +38,36 @@ without compiling Rust.
    `<app_data_dir>/Harbourlight/blocklists/` using atomic writes and payload
    validation; updates apply on the next launch.
 
-## Bundle generation flow (macOS)
+## Bundle generation flow (`harbourlight-gen`)
 
-1. `harbourlight-gen` validates `name`, `url` (`http`/`https`), `bundle_id`, and
-   `shell_bin` path.
-2. It stages the `.app` bundle in a sibling temporary directory (cleaned up on
-   error):
-   - `Contents/MacOS/harbourlight-shell` (mode `0o755` on Unix)
-   - `Contents/Resources/harbourlight.json`
-   - `Contents/Resources/AppIcon.icns` (copied from `.icns`, or converted from
-     `.png` on macOS via `sips` + `iconutil`)
-   - `Contents/Resources/blocklists/*.txt` (optional, copied via `--blocklists`)
-   - `Contents/Info.plist` (`LSMinimumSystemVersion = 14.0`, XML-escaped)
-3. On macOS, it ad-hoc signs the staged bundle last with
-   `codesign --force --deep --sign -` (unless `--no-sign` is passed).
-4. It moves the staged bundle into place (refusing to replace an existing
-   bundle unless `--overwrite` is passed).
+`--target` selects `macos`, `linux`, or `windows` (defaulting to the host OS).
+All targets share input validation (`AppConfig`, `shell_bin`, optional
+`blocklists/`, `bundle_id`, `--overwrite`) and atomic staging in a sibling
+temporary directory cleaned up on error.
+
+- **macOS (`<out>/<Name>.app`)**: `Contents/MacOS/harbourlight-shell`
+  (`0o755`), `Contents/Resources/harbourlight.json`, optional
+  `AppIcon.icns` (copied or converted from `.png` on macOS via
+  `sips` + `iconutil`), optional `Contents/Resources/blocklists/*.txt`, and
+  `Contents/Info.plist` (`LSMinimumSystemVersion = 14.0`, XML-escaped). Ad-hoc
+  signed last with `codesign --force --deep --sign -` unless `--no-sign`.
+- **Linux (`<out>/<Name>/`)**: `harbourlight-shell` (`0o755`),
+  `harbourlight.json`, optional `icon.png`/`icon.svg`, optional
+  `blocklists/*.txt`, and `<bundle_id>.desktop` (Desktop Entry 1.5 with
+  escaped `Name=` and quoted `Exec=` pointing at the final absolute path).
+- **Windows (`<out>/<Name>/`)**: `harbourlight-shell.exe`,
+  `harbourlight.json`, optional `icon.ico`, optional `blocklists/*.txt`, and
+  on Windows hosts `<Name>.lnk` created via PowerShell `WScript.Shell` using
+  environment variables (skipped with a notice when cross-generating from
+  macOS/Linux).
 
 ## Platform matrix
 
 | Capability | macOS 14+ | Windows | Linux |
 | --- | --- | --- | --- |
 | Storage isolation | `profile_identifier` (`WKWebsiteDataStore`) — verified | `data_directory` + `profile_identifier` — unverified | `data_directory` — unverified |
-| Ad/tracker blocking | `WKContentRuleList` — verified | `WebResourceRequested` + `adblock::Engine` — planned | `WebKitUserContentFilterStore` — planned |
-| Bundle generator | `harbourlight-gen` `.app` + ad-hoc sign — verified | Planned | Planned |
+| Ad/tracker blocking | `WKContentRuleList` — verified | `WebResourceRequested` + `adblock::Engine` — unverified | `WebKitUserContentFilterStore` — unverified |
+| App generator | `harbourlight-gen` `.app` + ad-hoc sign — verified | `harbourlight-gen --target windows` (`.exe` + `.lnk`) | `harbourlight-gen --target linux` (dir + `.desktop`) |
 
 See [docs/adr/](adr/README.md) for the recorded architectural decisions and
 [docs/feasibility.md](feasibility.md) for spike measurements.

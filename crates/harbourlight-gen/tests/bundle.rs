@@ -2,9 +2,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use harbourlight_config::{AppConfig, CONFIG_FILE_NAME};
-use harbourlight_gen::constants::{ICON_FILE_NAME, SHELL_EXECUTABLE_NAME};
+use harbourlight_gen::constants::{
+    ICON_FILE_NAME, LINUX_ICON_FILE_STEM, SHELL_EXECUTABLE_NAME, WINDOWS_ICON_FILE_NAME,
+    WINDOWS_SHELL_EXECUTABLE_NAME,
+};
 use harbourlight_gen::{
-    GenError, GenOptions, derive_bundle_id, generate_macos_bundle, sanitize_app_file_name,
+    GenError, GenOptions, TargetPlatform, derive_bundle_id, generate_app, generate_linux_app,
+    generate_macos_bundle, generate_windows_app, render_desktop_entry, sanitize_app_file_name,
 };
 use url::Url;
 use uuid::Uuid;
@@ -202,6 +206,105 @@ fn bundles_only_txt_blocklists_and_rejects_missing_or_empty_dirs() {
     assert!(matches!(
         generate_macos_bundle(&empty),
         Err(GenError::NoBlocklists(_))
+    ));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn renders_escaped_desktop_entry() {
+    let entry = render_desktop_entry(
+        "Mail & Notes\nLine2",
+        Path::new("/home/user/My Apps/100%/$mail/harbourlight-shell"),
+        Some(Path::new("/home/user/My Apps/icon.png")),
+        "app.harbourlight.generated.mail",
+    );
+    assert!(entry.contains("Type=Application\n"));
+    assert!(entry.contains("Name=Mail & Notes\\nLine2\n"));
+    assert!(entry.contains("Exec=\"/home/user/My Apps/100%%/\\$mail/harbourlight-shell\"\n"));
+    assert!(entry.contains("StartupWMClass=app.harbourlight.generated.mail\n"));
+    assert!(entry.contains("Icon=/home/user/My Apps/icon.png\n"));
+}
+
+#[test]
+fn generates_linux_app_with_icon_blocklists_and_desktop_entry() {
+    let dir = scratch("linux");
+    let icon = dir.join("app.png");
+    fs::write(&icon, b"png-stub").unwrap();
+    let lists_dir = dir.join("lists");
+    fs::create_dir_all(&lists_dir).unwrap();
+    fs::write(lists_dir.join("01-ads.txt"), "||ads.test^\n").unwrap();
+
+    let mut opts = base_opts(&dir, "Mail App", "https://mail.example.com/");
+    opts.icon = Some(icon);
+    opts.blocklists = Some(lists_dir);
+    let app = generate_app(&opts, TargetPlatform::Linux).unwrap();
+
+    assert_eq!(app, dir.join("out").join("Mail App"));
+    let exe = app.join(SHELL_EXECUTABLE_NAME);
+    assert!(exe.is_file());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_ne!(fs::metadata(&exe).unwrap().permissions().mode() & 0o111, 0);
+    }
+    assert!(app.join(CONFIG_FILE_NAME).is_file());
+    assert_eq!(
+        fs::read(app.join(format!("{LINUX_ICON_FILE_STEM}.png"))).unwrap(),
+        b"png-stub"
+    );
+    assert!(app.join("blocklists/01-ads.txt").is_file());
+
+    let desktop_path = app.join("app.harbourlight.generated.mail-app.desktop");
+    let desktop = fs::read_to_string(&desktop_path).unwrap();
+    assert!(desktop.contains("Name=Mail App\n"));
+    assert!(desktop.contains(SHELL_EXECUTABLE_NAME));
+    assert!(desktop.contains(&format!("{LINUX_ICON_FILE_STEM}.png")));
+
+    let mut bad_icon = base_opts(&dir, "BadIcon", "https://example.com/");
+    let icns = dir.join("bad.icns");
+    fs::write(&icns, b"icns").unwrap();
+    bad_icon.icon = Some(icns);
+    assert!(matches!(
+        generate_linux_app(&bad_icon),
+        Err(GenError::UnsupportedIconFormat(_))
+    ));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn generates_windows_app_with_ico_and_blocklists() {
+    let dir = scratch("windows");
+    let icon = dir.join("app.ico");
+    fs::write(&icon, b"ico-stub").unwrap();
+    let lists_dir = dir.join("lists");
+    fs::create_dir_all(&lists_dir).unwrap();
+    fs::write(lists_dir.join("01-ads.txt"), "||ads.test^\n").unwrap();
+
+    let mut opts = base_opts(&dir, "Mail Win", "https://mail.example.com/");
+    opts.icon = Some(icon);
+    opts.blocklists = Some(lists_dir);
+    let app = generate_app(&opts, TargetPlatform::Windows).unwrap();
+
+    assert_eq!(app, dir.join("out").join("Mail Win"));
+    assert!(app.join(WINDOWS_SHELL_EXECUTABLE_NAME).is_file());
+    assert!(app.join(CONFIG_FILE_NAME).is_file());
+    assert_eq!(
+        fs::read(app.join(WINDOWS_ICON_FILE_NAME)).unwrap(),
+        b"ico-stub"
+    );
+    assert!(app.join("blocklists/01-ads.txt").is_file());
+    #[cfg(target_os = "windows")]
+    assert!(app.join("Mail Win.lnk").is_file());
+
+    let mut bad_icon = base_opts(&dir, "BadWin", "https://example.com/");
+    let png = dir.join("bad.png");
+    fs::write(&png, b"png").unwrap();
+    bad_icon.icon = Some(png);
+    assert!(matches!(
+        generate_windows_app(&bad_icon),
+        Err(GenError::UnsupportedIconFormat(_))
     ));
 
     let _ = fs::remove_dir_all(&dir);
