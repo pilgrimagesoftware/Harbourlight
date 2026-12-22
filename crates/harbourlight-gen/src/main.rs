@@ -32,6 +32,10 @@ struct Cli {
     #[arg(long)]
     icon: Option<PathBuf>,
 
+    /// Optional directory of `.txt` filter lists to bundle in Contents/Resources/blocklists/.
+    #[arg(long)]
+    blocklists: Option<PathBuf>,
+
     /// Reverse-DNS CFBundleIdentifier (derived from --name when omitted).
     #[arg(long)]
     bundle_id: Option<String>,
@@ -57,6 +61,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         shell_bin: cli.shell,
         output_dir: cli.out,
         icon: cli.icon,
+        blocklists: cli.blocklists,
         bundle_id: cli.bundle_id,
         profile_id: cli.profile_id,
         sign: !cli.no_sign,

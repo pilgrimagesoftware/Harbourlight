@@ -33,6 +33,7 @@ fn base_opts(dir: &Path, name: &str, url: &str) -> GenOptions {
         shell_bin: dummy_shell(dir),
         output_dir: dir.join("out"),
         icon: None,
+        blocklists: None,
         bundle_id: None,
         profile_id: Some(Uuid::parse_str("6f0c1d2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f").unwrap()),
         sign: false,
@@ -164,6 +165,43 @@ fn rejects_invalid_inputs() {
     assert!(matches!(
         generate_macos_bundle(&bad_bundle_id),
         Err(GenError::InvalidBundleId(_))
+    ));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn bundles_only_txt_blocklists_and_rejects_missing_or_empty_dirs() {
+    let dir = scratch("blocklists");
+    let lists_dir = dir.join("lists");
+    fs::create_dir_all(&lists_dir).unwrap();
+    fs::write(lists_dir.join("01-easylist.txt"), "||ads.test^\n").unwrap();
+    fs::write(lists_dir.join("02-privacy.txt"), "||track.test^\n").unwrap();
+    fs::write(lists_dir.join("README.md"), "ignored").unwrap();
+
+    let mut opts = base_opts(&dir, "Blocked", "https://blocked.example.com/");
+    opts.blocklists = Some(lists_dir);
+    let app = generate_macos_bundle(&opts).unwrap();
+    let bundled = app.join("Contents/Resources/blocklists");
+    assert!(bundled.join("01-easylist.txt").is_file());
+    assert!(bundled.join("02-privacy.txt").is_file());
+    assert!(!bundled.join("README.md").exists());
+
+    let mut missing = base_opts(&dir, "Missing", "https://missing.example.com/");
+    missing.blocklists = Some(dir.join("nope"));
+    assert!(matches!(
+        generate_macos_bundle(&missing),
+        Err(GenError::BlocklistsNotFound(_))
+    ));
+
+    let empty_dir = dir.join("empty-lists");
+    fs::create_dir_all(&empty_dir).unwrap();
+    fs::write(empty_dir.join("notes.md"), "no txt here").unwrap();
+    let mut empty = base_opts(&dir, "Empty", "https://empty.example.com/");
+    empty.blocklists = Some(empty_dir);
+    assert!(matches!(
+        generate_macos_bundle(&empty),
+        Err(GenError::NoBlocklists(_))
     ));
 
     let _ = fs::remove_dir_all(&dir);

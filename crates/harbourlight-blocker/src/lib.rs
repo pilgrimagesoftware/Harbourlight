@@ -1,11 +1,17 @@
 //! Converts Adblock Plus filter syntax (EasyList/EasyPrivacy style) into
 //! Apple Content Blocking JSON suitable for `WKContentRuleList`.
 
+pub mod subscriptions;
+
 use adblock::engine::Engine;
 use adblock::lists::{FilterSet, ParseOptions};
 use adblock::request::Request;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+pub use subscriptions::{
+    DEFAULT_REFRESH_INTERVAL, DEFAULT_SUBSCRIPTIONS, FilterSubscription, is_stale,
+    validate_subscription_text,
+};
 use thiserror::Error;
 
 /// Optional single-file override placed beside `harbourlight.json`.
@@ -49,6 +55,8 @@ pub enum BlockerError {
     ConversionFailed,
     #[error("cannot serialize content-blocking JSON: {0}")]
     Serialize(#[from] serde_json::Error),
+    #[error("invalid filter subscription: {0}")]
+    InvalidSubscription(String),
 }
 
 /// Split raw filter-list text into rule lines, skipping blanks and comments.

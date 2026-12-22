@@ -1,6 +1,10 @@
+use std::time::{Duration, SystemTime};
+
 use harbourlight_blocker::{
-    FilterEngine, FilterList, compile_content_blocking, content_hash, count_block_actions,
-    default_filter_list, default_rules, parse_filter_list, rule_list_identifier, stale_identifiers,
+    BlockerError, DEFAULT_REFRESH_INTERVAL, DEFAULT_SUBSCRIPTIONS, FilterEngine, FilterList,
+    compile_content_blocking, content_hash, count_block_actions, default_filter_list,
+    default_rules, is_stale, parse_filter_list, rule_list_identifier, stale_identifiers,
+    validate_subscription_text,
 };
 
 #[test]
@@ -124,4 +128,52 @@ fn stale_identifiers_selects_only_inactive_harbourlight_entries() {
         stale_identifiers(&existing, &active),
         vec!["app.harbourlight.blocker.02-local.oldhash"]
     );
+}
+
+#[test]
+fn default_subscriptions_include_easylist_and_easyprivacy() {
+    assert_eq!(DEFAULT_SUBSCRIPTIONS.len(), 2);
+    assert_eq!(DEFAULT_SUBSCRIPTIONS[0].file_name, "01-easylist.txt");
+    assert_eq!(DEFAULT_SUBSCRIPTIONS[1].file_name, "02-easyprivacy.txt");
+    assert!(
+        DEFAULT_SUBSCRIPTIONS
+            .iter()
+            .all(|s| s.url.starts_with("https://"))
+    );
+    assert_eq!(
+        DEFAULT_REFRESH_INTERVAL,
+        Duration::from_secs(7 * 24 * 60 * 60)
+    );
+}
+
+#[test]
+fn is_stale_respects_max_age_and_clock_skew() {
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(10_000);
+    let max_age = Duration::from_secs(3_600);
+    assert!(is_stale(now - max_age, now, max_age));
+    assert!(is_stale(now - Duration::from_secs(7_200), now, max_age));
+    assert!(!is_stale(now - Duration::from_secs(3_599), now, max_age));
+    // Future mtime (clock skew) is treated as fresh.
+    assert!(!is_stale(now + Duration::from_secs(60), now, max_age));
+}
+
+#[test]
+fn validate_subscription_text_accepts_rules_and_rejects_bad_payloads() {
+    assert!(validate_subscription_text("! Title: EasyList\n||ads.example.com^\n").is_ok());
+    assert!(matches!(
+        validate_subscription_text("   \n\t "),
+        Err(BlockerError::InvalidSubscription(_))
+    ));
+    assert!(matches!(
+        validate_subscription_text("<!DOCTYPE html><html><body>503</body></html>"),
+        Err(BlockerError::InvalidSubscription(_))
+    ));
+    assert!(matches!(
+        validate_subscription_text("<html><body>Error</body></html>"),
+        Err(BlockerError::InvalidSubscription(_))
+    ));
+    assert!(matches!(
+        validate_subscription_text("! only comments\n! nothing else\n"),
+        Err(BlockerError::InvalidSubscription(_))
+    ));
 }
