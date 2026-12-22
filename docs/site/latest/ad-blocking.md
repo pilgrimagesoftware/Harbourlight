@@ -10,26 +10,53 @@ filter rules into a native WebKit `WKContentRuleList` and attaches it before
 loading the app's URL. Blocked requests are stopped before they leave your
 computer.
 
-## Default rules
+## Filter-list subscriptions
 
-When no custom blocklist is provided, Harbourlight uses a small built-in
-starter list blocking common advertising and analytics hosts
-(`doubleclick.net`, `googlesyndication.com`, `google-analytics.com`,
-`googletagmanager.com`, `adservice.google.com`, and `connect.facebook.net`).
+When no per-app custom blocklist is present, Harbourlight fetches **EasyList**
+(`01-easylist.txt`) and **EasyPrivacy** (`02-easyprivacy.txt`) on demand into
+a shared folder inside your OS app-data directory:
 
-Full EasyList and EasyPrivacy subscription support is not yet bundled.
+- macOS: `~/Library/Application Support/Harbourlight/blocklists/`
+- Linux: `$XDG_DATA_HOME/Harbourlight/blocklists/` (or `~/.local/share/Harbourlight/blocklists/`)
+- Windows: `%APPDATA%\Harbourlight\blocklists\`
+
+Downloads happen in the background and never delay startup navigation. Missing
+or stale lists (older than **7 days**) are refreshed automatically, validated
+before replacing existing files, and picked up on the next launch. Storing
+subscriptions outside generated app bundles keeps macOS code signatures intact
+and avoids duplicate downloads across apps.
+
+## Default starter rules
+
+On a very first launch before EasyList and EasyPrivacy finish downloading (or
+when offline), Harbourlight uses a small built-in starter list blocking common
+advertising and analytics hosts (`doubleclick.net`, `googlesyndication.com`,
+`google-analytics.com`, `googletagmanager.com`, `adservice.google.com`, and
+`connect.facebook.net`).
 
 ## Custom blocklists
 
-Harbourlight looks for filter lists beside `harbourlight.json` (in
-`Contents/Resources/` inside a macOS `.app` bundle) in this order:
+Harbourlight looks for filter lists in this order:
 
-1. A **`blocklists/` directory** containing one or more `.txt` files (sorted by
-   filename). Each file is compiled into its own `WKContentRuleList`, keeping
-   large subscriptions such as EasyList and EasyPrivacy safely below Apple's
+1. A per-app **`blocklists/` directory** beside the executable (or in
+   `Contents/Resources/` inside a macOS `.app` bundle) containing one or more
+   `.txt` files (sorted by filename). Each file is compiled into its own
+   `WKContentRuleList`, keeping large subscriptions safely below Apple's
    per-list rule limit.
-2. A single **`blocklist.txt`** file.
-3. The built-in starter rules.
+2. A per-app **`blocklist.txt`** file in the same location.
+3. The shared **`Harbourlight/blocklists/` directory** described above.
+4. The built-in starter rules.
+
+When a per-app override is active, background subscription refresh is skipped
+so pinned rules stay predictable.
+
+When generating a macOS app with `harbourlight-gen`, you can bundle local `.txt`
+lists into `Contents/Resources/blocklists/` before signing:
+
+```sh
+harbourlight-gen --name Mail --url https://mail.example.com \
+  --shell ./harbourlight-shell --blocklists ./my-lists
+```
 
 Blank lines and lines starting with `!` are ignored.
 

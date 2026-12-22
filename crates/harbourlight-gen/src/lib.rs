@@ -27,6 +27,7 @@ pub struct GenOptions {
     pub shell_bin: PathBuf,
     pub output_dir: PathBuf,
     pub icon: Option<PathBuf>,
+    pub blocklists: Option<PathBuf>,
     pub bundle_id: Option<String>,
     pub profile_id: Option<Uuid>,
     pub sign: bool,
@@ -45,6 +46,10 @@ pub enum GenError {
     IconNotFound(PathBuf),
     #[error("unsupported icon format (expected .icns or .png): {0}")]
     UnsupportedIconFormat(PathBuf),
+    #[error("blocklists directory not found: {0}")]
+    BlocklistsNotFound(PathBuf),
+    #[error("blocklists directory contains no .txt filter lists: {0}")]
+    NoBlocklists(PathBuf),
     #[error("bundle already exists: {0} (pass --overwrite to replace it)")]
     OutputExists(PathBuf),
     #[error("invalid bundle identifier: {0}")]
@@ -290,6 +295,39 @@ fn mark_executable(_path: &Path) -> Result<(), std::io::Error> {
     Ok(())
 }
 
+fn collect_blocklists(src_dir: &Path) -> Result<Vec<PathBuf>, GenError> {
+    if !src_dir.is_dir() {
+        return Err(GenError::BlocklistsNotFound(src_dir.to_path_buf()));
+    }
+    let mut files: Vec<PathBuf> = fs::read_dir(src_dir)?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.is_file()
+                && path
+                    .extension()
+                    .and_then(OsStr::to_str)
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("txt"))
+        })
+        .collect();
+    files.sort();
+    if files.is_empty() {
+        return Err(GenError::NoBlocklists(src_dir.to_path_buf()));
+    }
+    Ok(files)
+}
+
+fn install_blocklists(files: &[PathBuf], resources_dir: &Path) -> Result<(), GenError> {
+    let dest_dir = resources_dir.join("blocklists");
+    fs::create_dir_all(&dest_dir)?;
+    for src in files {
+        if let Some(name) = src.file_name() {
+            fs::copy(src, dest_dir.join(name))?;
+        }
+    }
+    Ok(())
+}
+
 /// Build a standalone macOS `.app` bundle and return its path.
 pub fn generate_macos_bundle(opts: &GenOptions) -> Result<PathBuf, GenError> {
     let config = AppConfig {
@@ -304,6 +342,11 @@ pub fn generate_macos_bundle(opts: &GenOptions) -> Result<PathBuf, GenError> {
     if !opts.shell_bin.is_file() {
         return Err(GenError::ShellNotFound(opts.shell_bin.clone()));
     }
+
+    let blocklist_files = match opts.blocklists.as_deref() {
+        Some(dir) => collect_blocklists(dir)?,
+        None => Vec::new(),
+    };
 
     let bundle_id = opts
         .bundle_id
@@ -341,6 +384,10 @@ pub fn generate_macos_bundle(opts: &GenOptions) -> Result<PathBuf, GenError> {
     } else {
         false
     };
+
+    if !blocklist_files.is_empty() {
+        install_blocklists(&blocklist_files, &resources_dir)?;
+    }
 
     let plist = render_info_plist(&config.name, &bundle_id, has_icon);
     fs::write(contents_dir.join("Info.plist"), plist)?;
