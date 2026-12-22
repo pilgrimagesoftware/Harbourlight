@@ -1,7 +1,7 @@
 ---
 id: ADR-0008
 title: Cross-platform app generation for Windows and Linux
-status: proposed
+status: accepted
 date: 2026-12-21
 tags: [generator, windows, linux, macos, packaging]
 ---
