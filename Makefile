@@ -22,9 +22,14 @@ test:
 build:
 	cargo build --workspace
 
-run:
+run-shell:
 	cargo build -p harbourlight-shell
 	@printf '{\n  "name": "%s",\n  "url": "%s",\n  "profile_id": "%s"\n}\n' "$(NAME)" "$(URL)" "$(PROFILE_ID)" > target/debug/harbourlight.json
 	./target/debug/harbourlight-shell
+
+run-gen:
+	cargo build -p harbourlight-gen
+	@printf '{\n  "name": "%s",\n  "url": "%s",\n  "profile_id": "%s"\n}\n' "$(NAME)" "$(URL)" "$(PROFILE_ID)" > target/debug/harbourlight.json
+	./target/debug/harbourlight-gen
 
 ci: fmt-check lint test
