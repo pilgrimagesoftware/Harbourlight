@@ -1,7 +1,7 @@
 ---
 id: ADR-0004
 title: Native per-platform ad and tracker blocking via adblock
-status: proposed
+status: accepted
 date: 2026-12-20
 tags: [adblock, webview, macos, linux, windows]
 ---

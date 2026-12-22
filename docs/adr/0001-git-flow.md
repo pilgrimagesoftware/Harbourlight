@@ -1,7 +1,7 @@
 ---
 id: ADR-0001
 title: Git-flow branching model
-status: proposed
+status: accepted
 date: 2026-12-20
 tags: [workflow, git]
 ---

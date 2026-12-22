@@ -1,7 +1,7 @@
 ---
 id: ADR-0002
 title: Prebuilt Tauri 2 shell and per-app bundle generator
-status: proposed
+status: accepted
 date: 2026-12-20
 tags: [architecture, tauri, shell, generator]
 ---
