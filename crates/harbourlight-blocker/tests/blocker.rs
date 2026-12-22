@@ -3,7 +3,8 @@ use std::time::{Duration, SystemTime};
 use harbourlight_blocker::{
     BlockerError, DEFAULT_REFRESH_INTERVAL, DEFAULT_SUBSCRIPTIONS, FilterEngine, FilterList,
     compile_content_blocking, content_hash, count_block_actions, default_filter_list,
-    default_rules, is_stale, parse_filter_list, rule_list_identifier, validate_subscription_text,
+    default_rules, is_stale, parse_filter_list, rule_list_identifier, stale_identifiers,
+    validate_subscription_text,
 };
 
 #[test]
@@ -108,6 +109,25 @@ fn filter_engine_blocks_matching_requests_and_honors_exceptions() {
         "script",
         "GET",
     ));
+}
+
+#[test]
+fn stale_identifiers_selects_only_inactive_harbourlight_entries() {
+    let existing = vec![
+        "com.apple.WebPrivacy.DefaultContentRuleList".to_owned(),
+        "app.harbourlight.blocker.01-ads.aaaa".to_owned(),
+        "app.harbourlight.blocker.02-local.oldhash".to_owned(),
+        "app.harbourlight.blocker.02-local.newhash".to_owned(),
+        "org.other.blocker.list".to_owned(),
+    ];
+    let active = vec![
+        "app.harbourlight.blocker.01-ads.aaaa".to_owned(),
+        "app.harbourlight.blocker.02-local.newhash".to_owned(),
+    ];
+    assert_eq!(
+        stale_identifiers(&existing, &active),
+        vec!["app.harbourlight.blocker.02-local.oldhash"]
+    );
 }
 
 #[test]

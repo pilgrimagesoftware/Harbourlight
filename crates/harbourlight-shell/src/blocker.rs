@@ -7,22 +7,71 @@ use std::time::Instant;
 
 use block2::RcBlock;
 use harbourlight_blocker::{
-    CompiledRules, FilterList, compile_content_blocking, rule_list_identifier,
+    CompiledRules, FilterList, compile_content_blocking, rule_list_identifier, stale_identifiers,
 };
 use objc2::MainThreadMarker;
-use objc2_foundation::{NSError, NSString};
+use objc2::rc::Retained;
+use objc2_foundation::{NSArray, NSError, NSString};
 use objc2_web_kit::{WKContentRuleList, WKContentRuleListStore, WKWebView};
 use tauri::{Url, WebviewWindow};
 
 /// Decrement the pending rule-list counter and navigate once every list has
 /// either loaded from cache, compiled, or failed.
-fn finish_one(remaining: &Rc<Cell<usize>>, nav_window: &WebviewWindow, target_url: &Url) {
+fn finish_one(
+    remaining: &Rc<Cell<usize>>,
+    nav_window: &WebviewWindow,
+    target_url: &Url,
+    store: &Retained<WKContentRuleListStore>,
+    active_ids: &Rc<Vec<String>>,
+) {
     let left = remaining.get().saturating_sub(1);
     remaining.set(left);
-    if left == 0
-        && let Err(err) = nav_window.navigate(target_url.clone())
-    {
-        eprintln!("harbourlight-blocker: navigation failed: {err}");
+    if left == 0 {
+        if let Err(err) = nav_window.navigate(target_url.clone()) {
+            eprintln!("harbourlight-blocker: navigation failed: {err}");
+        }
+        prune_stale(store, Rc::clone(active_ids));
+    }
+}
+
+/// Remove stale `app.harbourlight.blocker.*` entries from WebKit's per-app
+/// content rule list store without delaying initial navigation.
+fn prune_stale(store: &Retained<WKContentRuleListStore>, active_ids: Rc<Vec<String>>) {
+    let store_remove = store.clone();
+    let list_block = RcBlock::new(move |ids: *mut NSArray<NSString>| {
+        if ids.is_null() {
+            return;
+        }
+        // SAFETY: WebKit passes a valid `NSArray<NSString>*` when non-null.
+        let existing: Vec<String> = unsafe { &*ids }
+            .iter()
+            .map(|item| item.to_string())
+            .collect();
+        let stale = stale_identifiers(&existing, &active_ids);
+        if stale.is_empty() {
+            return;
+        }
+        for stale_id in stale {
+            let id_ns = NSString::from_str(&stale_id);
+            let id_log = stale_id.clone();
+            let remove_block = RcBlock::new(move |error: *mut NSError| {
+                if error.is_null() {
+                    eprintln!("harbourlight-blocker: pruned stale cache entry {id_log}");
+                } else {
+                    let msg = unsafe { (*error).localizedDescription().to_string() };
+                    eprintln!("harbourlight-blocker: failed to prune {id_log}: {msg}");
+                }
+            });
+            unsafe {
+                store_remove.removeContentRuleListForIdentifier_completionHandler(
+                    Some(&id_ns),
+                    Some(&remove_block),
+                );
+            }
+        }
+    });
+    unsafe {
+        store.getAvailableContentRuleListIdentifiers(Some(&list_block));
     }
 }
 
@@ -51,15 +100,22 @@ pub fn attach_and_navigate(window: WebviewWindow, lists: Vec<FilterList>, target
             return;
         };
 
+        let active_ids = Rc::new(
+            lists
+                .iter()
+                .map(rule_list_identifier)
+                .collect::<Vec<String>>(),
+        );
         let remaining = Rc::new(Cell::new(lists.len()));
-        for list in lists {
+        for (list, id) in lists.into_iter().zip(active_ids.iter().cloned()) {
             let start = Instant::now();
-            let id = rule_list_identifier(&list);
             let identifier = NSString::from_str(&id);
             let list_name = list.name;
             let rules = list.rules;
             let controller = user_content_controller.clone();
             let store_for_miss = store.clone();
+            let store_for_finish = store.clone();
+            let active_for_finish = Rc::clone(&active_ids);
             let remaining_cb = Rc::clone(&remaining);
             let nav_window = window_for_cb.clone();
             let nav_url = target_url.clone();
@@ -75,7 +131,13 @@ pub fn attach_and_navigate(window: WebviewWindow, lists: Vec<FilterList>, target
                         eprintln!(
                             "harbourlight-blocker: cached {list_name} ({id_for_log}, lookup {elapsed_ms:.1} ms)"
                         );
-                        finish_one(&remaining_cb, &nav_window, &nav_url);
+                        finish_one(
+                            &remaining_cb,
+                            &nav_window,
+                            &nav_url,
+                            &store_for_finish,
+                            &active_for_finish,
+                        );
                         return;
                     }
 
@@ -87,7 +149,13 @@ pub fn attach_and_navigate(window: WebviewWindow, lists: Vec<FilterList>, target
                             eprintln!(
                                 "harbourlight-blocker: rule conversion failed for {list_name}: {err}"
                             );
-                            finish_one(&remaining_cb, &nav_window, &nav_url);
+                            finish_one(
+                                &remaining_cb,
+                                &nav_window,
+                                &nav_url,
+                                &store_for_finish,
+                                &active_for_finish,
+                            );
                             return;
                         }
                     };
@@ -96,6 +164,8 @@ pub fn attach_and_navigate(window: WebviewWindow, lists: Vec<FilterList>, target
                     let encoded = NSString::from_str(&compiled.json);
                     let id_ns = NSString::from_str(&id_for_log);
                     let controller_compile = controller.clone();
+                    let store_compile = store_for_finish.clone();
+                    let active_compile = Rc::clone(&active_for_finish);
                     let remaining_compile = Rc::clone(&remaining_cb);
                     let nav_window_compile = nav_window.clone();
                     let nav_url_compile = nav_url.clone();
@@ -119,7 +189,13 @@ pub fn attach_and_navigate(window: WebviewWindow, lists: Vec<FilterList>, target
                                     "harbourlight-blocker: WebKit compile failed for {name_compile}: {err_msg}"
                                 );
                             }
-                            finish_one(&remaining_compile, &nav_window_compile, &nav_url_compile);
+                            finish_one(
+                                &remaining_compile,
+                                &nav_window_compile,
+                                &nav_url_compile,
+                                &store_compile,
+                                &active_compile,
+                            );
                         },
                     );
                     unsafe {
