@@ -1,7 +1,7 @@
 ---
 id: ADR-0007
 title: Shared updatable filter lists outside app bundles
-status: proposed
+status: accepted
 date: 2026-12-21
 tags: [adblock, distribution, signing, licensing]
 ---
