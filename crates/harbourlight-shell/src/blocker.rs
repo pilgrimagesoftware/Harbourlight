@@ -17,13 +17,8 @@ use tauri::{Url, WebviewWindow};
 
 /// Decrement the pending rule-list counter and navigate once every list has
 /// either loaded from cache, compiled, or failed.
-fn finish_one(
-    remaining: &Rc<Cell<usize>>,
-    nav_window: &WebviewWindow,
-    target_url: &Url,
-    store: &Retained<WKContentRuleListStore>,
-    active_ids: &Rc<Vec<String>>,
-) {
+fn finish_one(remaining: &Rc<Cell<usize>>, nav_window: &WebviewWindow, target_url: &Url,
+              store: &Retained<WKContentRuleListStore>, active_ids: &Rc<Vec<String>>) {
     let left = remaining.get().saturating_sub(1);
     remaining.set(left);
     if left == 0 {
@@ -43,10 +38,9 @@ fn prune_stale(store: &Retained<WKContentRuleListStore>, active_ids: Rc<Vec<Stri
             return;
         }
         // SAFETY: WebKit passes a valid `NSArray<NSString>*` when non-null.
-        let existing: Vec<String> = unsafe { &*ids }
-            .iter()
-            .map(|item| item.to_string())
-            .collect();
+        let existing: Vec<String> = unsafe { &*ids }.iter()
+                                                    .map(|item| item.to_string())
+                                                    .collect();
         let stale = stale_identifiers(&existing, &active_ids);
         if stale.is_empty() {
             return;
@@ -57,7 +51,8 @@ fn prune_stale(store: &Retained<WKContentRuleListStore>, active_ids: Rc<Vec<Stri
             let remove_block = RcBlock::new(move |error: *mut NSError| {
                 if error.is_null() {
                     eprintln!("harbourlight-blocker: pruned stale cache entry {id_log}");
-                } else {
+                }
+                else {
                     let msg = unsafe { (*error).localizedDescription().to_string() };
                     eprintln!("harbourlight-blocker: failed to prune {id_log}: {msg}");
                 }

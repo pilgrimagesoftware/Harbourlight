@@ -21,40 +21,41 @@ use webkit2gtk_sys::{
     webkit_user_content_filter_unref, webkit_user_content_manager_add_filter,
 };
 
-/// Subdirectory under the OS cache directory storing compiled WebKitGTK filters.
+/// Subdirectory under the OS cache directory storing compiled WebKitGTK
+/// filters.
 const FILTER_STORE_DIR: &str = "Harbourlight/content-filters";
 
 struct LoadCtx {
-    store: *mut WebKitUserContentFilterStore,
-    manager: UserContentManager,
-    id: String,
-    id_c: CString,
-    name: String,
-    rules: Vec<String>,
-    start: Instant,
-    remaining: Rc<Cell<usize>>,
+    store:      *mut WebKitUserContentFilterStore,
+    manager:    UserContentManager,
+    id:         String,
+    id_c:       CString,
+    name:       String,
+    rules:      Vec<String>,
+    start:      Instant,
+    remaining:  Rc<Cell<usize>>,
     nav_window: WebviewWindow,
-    nav_url: Url,
+    nav_url:    Url,
 }
 
 struct SaveCtx {
-    store: *mut WebKitUserContentFilterStore,
-    manager: UserContentManager,
-    id: String,
-    name: String,
+    store:      *mut WebKitUserContentFilterStore,
+    manager:    UserContentManager,
+    id:         String,
+    name:       String,
     rule_count: usize,
     convert_ms: f64,
-    start: Instant,
-    remaining: Rc<Cell<usize>>,
+    start:      Instant,
+    remaining:  Rc<Cell<usize>>,
     nav_window: WebviewWindow,
-    nav_url: Url,
+    nav_url:    Url,
 }
 
 fn finish_one(remaining: &Rc<Cell<usize>>, nav_window: &WebviewWindow, target_url: &Url) {
     let left = remaining.get().saturating_sub(1);
     remaining.set(left);
     if left == 0
-        && let Err(err) = nav_window.navigate(target_url.clone())
+       && let Err(err) = nav_window.navigate(target_url.clone())
     {
         eprintln!("harbourlight-blocker: navigation failed: {err}");
     }
@@ -67,20 +68,18 @@ unsafe fn error_message(err: *mut glib_sys::GError) -> String {
     let msg = unsafe { (*err).message };
     let text = if msg.is_null() {
         "unknown error".to_owned()
-    } else {
-        unsafe { CStr::from_ptr(msg) }
-            .to_string_lossy()
-            .into_owned()
+    }
+    else {
+        unsafe { CStr::from_ptr(msg) }.to_string_lossy()
+                                      .into_owned()
     };
     unsafe { glib_sys::g_error_free(err) };
     text
 }
 
-unsafe extern "C" fn on_save_done(
-    source_object: *mut gobject_sys::GObject,
-    result: *mut gio_sys::GAsyncResult,
-    user_data: glib_sys::gpointer,
-) {
+unsafe extern "C" fn on_save_done(source_object: *mut gobject_sys::GObject,
+                                  result: *mut gio_sys::GAsyncResult,
+                                  user_data: glib_sys::gpointer) {
     let ctx = unsafe { Box::from_raw(user_data.cast::<SaveCtx>()) };
     let mut err: *mut glib_sys::GError = ptr::null_mut();
     let filter = unsafe {
@@ -98,26 +97,21 @@ unsafe extern "C" fn on_save_done(
             webkit_user_content_manager_add_filter(manager_ptr, filter);
             webkit_user_content_filter_unref(filter);
         }
-        eprintln!(
-            "harbourlight-blocker: compiled {} ({}, {} rules, convert {:.1} ms, total {:.1} ms)",
-            ctx.name, ctx.id, ctx.rule_count, ctx.convert_ms, total_ms
-        );
-    } else {
+        eprintln!("harbourlight-blocker: compiled {} ({}, {} rules, convert {:.1} ms, total {:.1} ms)",
+                  ctx.name, ctx.id, ctx.rule_count, ctx.convert_ms, total_ms);
+    }
+    else {
         let msg = unsafe { error_message(err) };
-        eprintln!(
-            "harbourlight-blocker: WebKitGTK compile failed for {}: {msg}",
-            ctx.name
-        );
+        eprintln!("harbourlight-blocker: WebKitGTK compile failed for {}: {msg}",
+                  ctx.name);
     }
     unsafe { gobject_sys::g_object_unref(ctx.store.cast()) };
     finish_one(&ctx.remaining, &ctx.nav_window, &ctx.nav_url);
 }
 
-unsafe extern "C" fn on_load_done(
-    source_object: *mut gobject_sys::GObject,
-    result: *mut gio_sys::GAsyncResult,
-    user_data: glib_sys::gpointer,
-) {
+unsafe extern "C" fn on_load_done(source_object: *mut gobject_sys::GObject,
+                                  result: *mut gio_sys::GAsyncResult,
+                                  user_data: glib_sys::gpointer) {
     let ctx = unsafe { Box::from_raw(user_data.cast::<LoadCtx>()) };
     let mut err: *mut glib_sys::GError = ptr::null_mut();
     let filter = unsafe {
@@ -136,10 +130,8 @@ unsafe extern "C" fn on_load_done(
             gobject_sys::g_object_unref(ctx.store.cast());
         }
         let elapsed_ms = ctx.start.elapsed().as_secs_f64() * 1000.0;
-        eprintln!(
-            "harbourlight-blocker: cached {} ({}, lookup {elapsed_ms:.1} ms)",
-            ctx.name, ctx.id
-        );
+        eprintln!("harbourlight-blocker: cached {} ({}, lookup {elapsed_ms:.1} ms)",
+                  ctx.name, ctx.id);
         finish_one(&ctx.remaining, &ctx.nav_window, &ctx.nav_url);
         return;
     }
@@ -151,10 +143,8 @@ unsafe extern "C" fn on_load_done(
     let compiled = match compile_content_blocking(&ctx.rules) {
         Ok(c) => c,
         Err(err) => {
-            eprintln!(
-                "harbourlight-blocker: rule conversion failed for {}: {err}",
-                ctx.name
-            );
+            eprintln!("harbourlight-blocker: rule conversion failed for {}: {err}",
+                      ctx.name);
             unsafe { gobject_sys::g_object_unref(ctx.store.cast()) };
             finish_one(&ctx.remaining, &ctx.nav_window, &ctx.nav_url);
             return;
@@ -165,27 +155,23 @@ unsafe extern "C" fn on_load_done(
     let gbytes = unsafe { glib_sys::g_bytes_new(json_bytes.as_ptr().cast(), json_bytes.len()) };
     let id_c = ctx.id_c.clone();
     let store = ctx.store;
-    let save_ctx = Box::into_raw(Box::new(SaveCtx {
-        store,
-        manager: ctx.manager,
-        id: ctx.id,
-        name: ctx.name,
-        rule_count: compiled.rule_count,
-        convert_ms,
-        start: ctx.start,
-        remaining: ctx.remaining,
-        nav_window: ctx.nav_window,
-        nav_url: ctx.nav_url,
-    }));
+    let save_ctx = Box::into_raw(Box::new(SaveCtx { store,
+                                                    manager: ctx.manager,
+                                                    id: ctx.id,
+                                                    name: ctx.name,
+                                                    rule_count: compiled.rule_count,
+                                                    convert_ms,
+                                                    start: ctx.start,
+                                                    remaining: ctx.remaining,
+                                                    nav_window: ctx.nav_window,
+                                                    nav_url: ctx.nav_url }));
     unsafe {
-        webkit_user_content_filter_store_save(
-            store,
-            id_c.as_ptr(),
-            gbytes,
-            ptr::null_mut(),
-            Some(on_save_done),
-            save_ctx.cast::<c_void>(),
-        );
+        webkit_user_content_filter_store_save(store,
+                                              id_c.as_ptr(),
+                                              gbytes,
+                                              ptr::null_mut(),
+                                              Some(on_save_done),
+                                              save_ctx.cast::<c_void>());
         glib_sys::g_bytes_unref(gbytes);
     }
 }
@@ -208,12 +194,14 @@ pub fn attach_and_navigate(window: WebviewWindow, lists: Vec<FilterList>, target
             return;
         }
     };
-    let Some(store_path_str) = store_path.to_str() else {
+    let Some(store_path_str) = store_path.to_str()
+    else {
         eprintln!("harbourlight-blocker: cache dir is not valid UTF-8");
         let _ = window.navigate(target_url);
         return;
     };
-    let Ok(store_path_c) = CString::new(store_path_str) else {
+    let Ok(store_path_c) = CString::new(store_path_str)
+    else {
         eprintln!("harbourlight-blocker: cache dir contains NUL byte");
         let _ = window.navigate(target_url);
         return;

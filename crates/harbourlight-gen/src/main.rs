@@ -25,15 +25,15 @@ impl From<TargetArg> for TargetPlatform {
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "harbourlight-gen",
-    version,
-    arg_required_else_help = true,
-    about = "Generate a standalone Harbourlight app for macOS, Linux, or Windows",
-    long_about = "Generate a standalone Harbourlight app with isolated storage and native \
+          name = "harbourlight-gen",
+          version,
+          arg_required_else_help = true,
+          about = "Generate a standalone Harbourlight app for macOS, Linux, or Windows",
+          long_about = "Generate a standalone Harbourlight app with isolated storage and native \
 content blocking from a prebuilt `harbourlight-shell` binary.\n\n\
 Build the shell first with `cargo build --release -p harbourlight-shell`, then \
 pass its path via --shell along with --name and --url.",
-    after_help = "\
+          after_help = "\
 Examples:
   harbourlight-gen \\
     --name \"Mail\" \\
@@ -70,7 +70,8 @@ struct Cli {
     #[arg(long, default_value = ".")]
     out: PathBuf,
 
-    /// Optional icon file (.icns/.png on macOS, .png/.svg on Linux, .ico on Windows).
+    /// Optional icon file (.icns/.png on macOS, .png/.svg on Linux, .ico on
+    /// Windows).
     #[arg(long)]
     icon: Option<PathBuf>,
 
@@ -97,22 +98,19 @@ struct Cli {
 
 fn main() -> Result<(), Box<dyn Error>> {
     let cli = Cli::parse();
-    let target = cli
-        .target
-        .map(Into::into)
-        .unwrap_or_else(TargetPlatform::host);
-    let opts = GenOptions {
-        name: cli.name,
-        url: cli.url,
-        shell_bin: cli.shell,
-        output_dir: cli.out,
-        icon: cli.icon,
-        blocklists: cli.blocklists,
-        bundle_id: cli.bundle_id,
-        profile_id: cli.profile_id,
-        sign: !cli.no_sign,
-        overwrite: cli.overwrite,
-    };
+    let target = cli.target
+                    .map(Into::into)
+                    .unwrap_or_else(TargetPlatform::host);
+    let opts = GenOptions { name:       cli.name,
+                            url:        cli.url,
+                            shell_bin:  cli.shell,
+                            output_dir: cli.out,
+                            icon:       cli.icon,
+                            blocklists: cli.blocklists,
+                            bundle_id:  cli.bundle_id,
+                            profile_id: cli.profile_id,
+                            sign:       !cli.no_sign,
+                            overwrite:  cli.overwrite, };
     let app_path = generate_app(&opts, target)?;
     println!("{}", app_path.display());
     Ok(())

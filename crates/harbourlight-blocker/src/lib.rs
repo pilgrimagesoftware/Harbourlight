@@ -25,27 +25,25 @@ pub const BLOCKLISTS_DIR_NAME: &str = "blocklists";
 pub const RULE_LIST_ID_PREFIX: &str = "app.harbourlight.blocker";
 
 /// Starter ad/tracker rules used when no custom filter list is supplied.
-pub const DEFAULT_RULES: &[&str] = &[
-    "||doubleclick.net^",
-    "||googlesyndication.com^",
-    "||google-analytics.com^",
-    "||googletagmanager.com^",
-    "||adservice.google.com^",
-    "||connect.facebook.net^",
-];
+pub const DEFAULT_RULES: &[&str] = &["||doubleclick.net^",
+                                     "||googlesyndication.com^",
+                                     "||google-analytics.com^",
+                                     "||googletagmanager.com^",
+                                     "||adservice.google.com^",
+                                     "||connect.facebook.net^"];
 
 /// A single named filter list compiled into its own platform content blocker.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FilterList {
-    pub name: String,
+    pub name:  String,
     pub rules: Vec<String>,
 }
 
 /// Compiled content-blocking rules ready for WebKit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompiledRules {
-    pub json: String,
-    pub rule_count: usize,
+    pub json:         String,
+    pub rule_count:   usize,
     pub used_filters: usize,
 }
 
@@ -75,10 +73,8 @@ pub fn default_rules() -> Vec<String> {
 
 /// Return the built-in starter list as a single named `FilterList`.
 pub fn default_filter_list() -> FilterList {
-    FilterList {
-        name: "default".to_owned(),
-        rules: default_rules(),
-    }
+    FilterList { name:  "default".to_owned(),
+                 rules: default_rules(), }
 }
 
 /// Normalize a list name into an ASCII slug for cache identifiers.
@@ -89,7 +85,8 @@ fn slugify(name: &str) -> String {
         if ch.is_ascii_alphanumeric() {
             slug.push(ch.to_ascii_lowercase());
             last_dash = false;
-        } else if !slug.is_empty() && !last_dash {
+        }
+        else if !slug.is_empty() && !last_dash {
             slug.push('-');
             last_dash = true;
         }
@@ -97,7 +94,8 @@ fn slugify(name: &str) -> String {
     let trimmed = slug.trim_matches('-');
     if trimmed.is_empty() {
         "list".to_owned()
-    } else {
+    }
+    else {
         trimmed.to_owned()
     }
 }
@@ -131,11 +129,10 @@ pub fn rule_list_identifier(list: &FilterList) -> String {
 /// are never returned.
 pub fn stale_identifiers(existing: &[String], active: &[String]) -> Vec<String> {
     let prefix = format!("{RULE_LIST_ID_PREFIX}.");
-    existing
-        .iter()
-        .filter(|id| id.starts_with(&prefix) && !active.contains(id))
-        .cloned()
-        .collect()
+    existing.iter()
+            .filter(|id| id.starts_with(&prefix) && !active.contains(id))
+            .cloned()
+            .collect()
 }
 
 /// Compile Adblock Plus rules into Apple Content Blocking JSON.
@@ -144,25 +141,21 @@ pub fn compile_content_blocking(rules: &[String]) -> Result<CompiledRules, Block
     let mut filter_set = FilterSet::new(true);
     let list_text = rules.join("\n");
     filter_set.add_filter_list(list_text, ParseOptions::default());
-    let (cb_rules, used_filters) = filter_set
-        .into_content_blocking()
-        .map_err(|()| BlockerError::ConversionFailed)?;
+    let (cb_rules, used_filters) = filter_set.into_content_blocking()
+                                             .map_err(|()| BlockerError::ConversionFailed)?;
     let rule_count = cb_rules.len();
     let json = serde_json::to_string(&cb_rules)?;
-    Ok(CompiledRules {
-        json,
-        rule_count,
-        used_filters: used_filters.len(),
-    })
+    Ok(CompiledRules { json,
+                       rule_count,
+                       used_filters: used_filters.len() })
 }
 
 /// Extract a quick summary of rule action counts from compiled JSON.
 pub fn count_block_actions(json: &str) -> Result<usize, BlockerError> {
     let values: Vec<Value> = serde_json::from_str(json)?;
-    Ok(values
-        .iter()
-        .filter(|v| v.pointer("/action/type").and_then(Value::as_str) == Some("block"))
-        .count())
+    Ok(values.iter()
+             .filter(|v| v.pointer("/action/type").and_then(Value::as_str) == Some("block"))
+             .count())
 }
 
 /// Cross-platform request-matching engine (used on Windows inside
@@ -179,21 +172,15 @@ impl FilterEngine {
             let list_text = list.rules.join("\n");
             filter_set.add_filter_list(list_text, ParseOptions::default());
         }
-        Self {
-            inner: Engine::new_with_filter_set(filter_set),
-        }
+        Self { inner: Engine::new_with_filter_set(filter_set), }
     }
 
     /// Return `true` when the request matches a blocking rule without a
     /// matching exception. Unparseable URLs are allowed.
-    pub fn should_block(
-        &self,
-        url: &str,
-        source_url: &str,
-        request_type: &str,
-        method: &str,
-    ) -> bool {
-        let Ok(request) = Request::new(url, source_url, request_type, method) else {
+    pub fn should_block(&self, url: &str, source_url: &str, request_type: &str, method: &str)
+                        -> bool {
+        let Ok(request) = Request::new(url, source_url, request_type, method)
+        else {
             return false;
         };
         self.inner.check_network_request(&request).should_block()
