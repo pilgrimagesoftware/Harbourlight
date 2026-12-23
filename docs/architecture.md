@@ -8,6 +8,7 @@ without compiling Rust.
 
 | Crate | Purpose | Key dependencies |
 | --- | --- | --- |
+| `harbourlight-app` | Tauri 2 desktop launcher and creator; manages `apps.json`, invokes `harbourlight-gen`, and bundles `harbourlight-shell`. | `tauri` 2, `harbourlight-config`, `harbourlight-gen`, `serde`, `serde_json`, `url`, `uuid` |
 | `harbourlight-config` | Parses and validates `harbourlight.json` (`name`, `url`, `profile_id`). | `serde`, `serde_json`, `thiserror`, `url`, `uuid` |
 | `harbourlight-shell` | Runs one Tauri 2 window per generated app with isolated storage, native content blocking, and background filter-list refresh. | `tauri` 2, `reqwest` (`blocking`, `native-tls`), `harbourlight-config`, `harbourlight-blocker` |
 | `harbourlight-gen` | Creates standalone macOS `.app` bundles, Linux portable folders (`.desktop`), and Windows portable folders (`.exe` + `.lnk`). | `clap`, `harbourlight-config`, `serde_json`, `thiserror`, `url`, `uuid` |

@@ -4,6 +4,7 @@ Open-source desktop home for web applications. **Your web. Your space.**
 
 ## Layout
 
+- `crates/harbourlight-app` — Tauri 2 desktop launcher and web-app creator (`Harbourlight.app` / `.dmg`); bundles `harbourlight-shell` and tracks created apps in `apps.json`.
 - `crates/harbourlight-config` — shared `AppConfig` (`harbourlight.json`) schema and validation.
 - `crates/harbourlight-shell` — Tauri 2 runtime shell (`app.windows: []`); reads `harbourlight.json` at startup, isolates storage per app, attaches native content blocking, and refreshes shared EasyList/EasyPrivacy lists in the background.
 - `crates/harbourlight-gen` — library and CLI generating standalone macOS `.app` bundles, Linux portable folders (`.desktop`), and Windows portable folders (`.exe` + `.lnk`).
