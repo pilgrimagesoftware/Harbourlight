@@ -1,11 +1,11 @@
 name: Package
 
-# Builds release archives containing `harbourlight-gen` and `harbourlight-shell`
-# for every supported platform (macOS arm64, Linux x86_64/arm64, Windows x86_64),
-# mirroring the archive and fan-in checksum patterns used by Knot and Fernrohr.
+# Builds the installable Harbourlight.app and DMG on macOS with cargo-packager
+# (mirroring Knot and Fernrohr), and release archives containing
+# harbourlight-app, harbourlight-shell, and harbourlight-gen on Linux/Windows.
 #
-# Runs on every merge into develop (keeping archives as workflow artifacts), and
-# is called by release.yml with a tag to attach archives and SHA256SUMS to the
+# Runs on every merge into develop (keeping packages as workflow artifacts), and
+# is called by release.yml with a tag to attach downloads and SHA256SUMS to the
 # GitHub Release.
 
 on:
@@ -29,30 +29,108 @@ env:
 permissions:
   contents: write
 
-# A merge into develop supersedes the build in flight for the one before it; a
-# release build has its own group and is never cancelled.
 concurrency:
   group: package-${{ inputs.tag || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
-  package:
-    name: Package (${{ matrix.name }})
+  package-macos:
+    name: Package (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+        with:
+          target: aarch64-apple-darwin
+          cache-key: package-macos
+
+      - name: Install cargo-packager
+        uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        with:
+          tool: cargo-packager@0.11.8
+
+      - name: Package
+        working-directory: crates/harbourlight-app
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          CARGO_BUILD_TARGET: aarch64-apple-darwin
+        run: |
+          for var in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY \
+            APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            [ -n "${!var}" ] || unset "$var"
+          done
+          if [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
+            perl -pi -e 's/^signing-identity = "-"$/signing-identity = "$ENV{APPLE_SIGNING_IDENTITY}"/' Cargo.toml
+            grep -qxF "signing-identity = \"$APPLE_SIGNING_IDENTITY\"" Cargo.toml || {
+              echo "::error::could not set the Developer ID identity in crates/harbourlight-app/Cargo.toml"
+              exit 1
+            }
+          fi
+          cargo packager \
+            --release \
+            --target aarch64-apple-darwin \
+            --formats app,dmg \
+            --verbose
+
+      - name: Verify macOS signatures
+        run: |
+          set -euo pipefail
+          out=target/aarch64-apple-darwin/release
+          app="$out/Harbourlight.app"
+          dmg=$(ls "$out"/*.dmg)
+          test -x "$app/Contents/Resources/harbourlight-shell"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign --verify --strict --verbose=2 "$dmg"
+          mnt=$(mktemp -d)
+          env PAGER=cat hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$dmg" < <(yes) >/dev/null
+          trap 'hdiutil detach "$mnt" -quiet || true' EXIT
+          test -x "$mnt/Harbourlight.app/Contents/Resources/harbourlight-shell"
+          codesign --verify --deep --strict --verbose=2 "$mnt/Harbourlight.app"
+          codesign -dv "$mnt/Harbourlight.app"
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Harbourlight-macOS-${{ github.run_number }}
+          path: |
+            target/aarch64-apple-darwin/release/*.dmg
+            target/aarch64-apple-darwin/release/*.app
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Attach to release
+        if: inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "$TAG" target/aarch64-apple-darwin/release/*.dmg --clobber
+
+  archive:
+    name: Archive (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: macOS
-            os: macos-latest
-            target: aarch64-apple-darwin
-            ext: tar.gz
           - name: Linux
             os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             ext: tar.gz
-          # Built natively on GitHub's arm64 runner - no cross-compiling.
           - name: Linux-arm64
             os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
@@ -93,35 +171,22 @@ jobs:
       - name: Build
         run: >-
           cargo build --locked --release
-          -p harbourlight-gen -p harbourlight-shell
+          -p harbourlight-app -p harbourlight-gen -p harbourlight-shell
           --target ${{ matrix.target }}
-
-      # arm64 macOS refuses to run unsigned binaries; ad-hoc sign and verify
-      # both executables before archiving. Developer ID signing can replace `-`
-      # once distribution credentials are configured (ADR-0005).
-      - name: Sign and verify macOS binaries
-        if: runner.os == 'macOS'
-        run: |
-          set -euo pipefail
-          out="target/${{ matrix.target }}/release"
-          for bin in harbourlight-gen harbourlight-shell; do
-            codesign --force --sign - "$out/$bin"
-            codesign --verify --strict --verbose=2 "$out/$bin"
-          done
 
       - name: Archive
         run: |
           set -euo pipefail
           version=$(cargo metadata --no-deps --format-version 1 \
-            | jq -r '.packages[] | select(.name == "harbourlight-gen") | .version' | tr -d '\r')
+            | jq -r '.packages[] | select(.name == "harbourlight-app") | .version' | tr -d '\r')
           name="Harbourlight_${version}_${{ matrix.target }}"
           out="target/${{ matrix.target }}/release"
           ext=""
           [ "$RUNNER_OS" = Windows ] && ext=".exe"
           stage="dist/$name"
           mkdir -p "$stage"
-          cp "$out/harbourlight-gen$ext" "$out/harbourlight-shell$ext" \
-            LICENSE.md README.md "$stage/"
+          cp "$out/harbourlight-app$ext" "$out/harbourlight-gen$ext" \
+            "$out/harbourlight-shell$ext" LICENSE.md README.md "$stage/"
           cd dist
           if [ "${{ matrix.ext }}" = zip ]; then
             7z a -tzip "$name.zip" "$name" >/dev/null
@@ -138,7 +203,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # Tag reaches the shell via env, never spliced into script text.
       - name: Attach to release
         if: inputs.tag != ''
         env:
@@ -146,11 +210,9 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: gh release upload "$TAG" dist/*.${{ matrix.ext }} --clobber
 
-  # Fan-in checksum job: if any platform leg fails, no SHA256SUMS file is
-  # written or uploaded.
   checksums:
     name: Checksums
-    needs: package
+    needs: [package-macos, archive]
     runs-on: ubuntu-latest
     steps:
       - name: Download packages
@@ -163,11 +225,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir packages
-          find downloaded -type f \( -name '*.tar.gz' -o -name '*.zip' \) \
+          find downloaded -type f \( -name '*.dmg' -o -name '*.tar.gz' -o -name '*.zip' \) \
             -exec cp {} packages/ \;
           cd packages
           shopt -s nullglob
-          archives=(*.tar.gz *.zip)
+          archives=(*.dmg *.tar.gz *.zip)
           [ "${#archives[@]}" -gt 0 ] || { echo "::error::no archives found"; exit 1; }
           printf '%s\n' "${archives[@]}" | sort | xargs -d '\n' sha256sum > SHA256SUMS
           cat SHA256SUMS

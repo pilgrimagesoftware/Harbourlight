@@ -25,6 +25,7 @@ rustc-ice-*.txt
 
 # Tauri generated schemas
 **/gen/schemas/
+crates/harbourlight-app/resources/
 
 # Jekyll docs build
 docs/site/_site/

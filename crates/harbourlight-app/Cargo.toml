@@ -1,0 +1,44 @@
+[package]
+name = "harbourlight-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Harbourlight desktop launcher and web-app creator"
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+harbourlight-config = { path = "../harbourlight-config" }
+harbourlight-gen = { path = "../harbourlight-gen" }
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.157"
+tauri = "2"
+thiserror = "2.0.21"
+url = "2.5.9"
+uuid = { version = "1.29.3", features = ["serde", "v4"] }
+
+[package.metadata.packager]
+name = "harbourlight"
+product-name = "Harbourlight"
+identifier = "app.harbourlight.desktop"
+description = "Your web. Your space. A desktop home for your web apps."
+homepage = "https://github.com/pilgrimagesoftware/Harbourlight"
+authors = ["Paul Schifferer <paul@schifferers.net>"]
+publisher = "Pilgrimage Software"
+license_file = "../../LICENSE.md"
+copyright = "Copyright (c) 2026 Pilgrimage Software"
+category = "Utility"
+before-packaging-command = "cargo build --locked --release -p harbourlight-shell -p harbourlight-app && mkdir -p resources && cp \"../../target/${CARGO_BUILD_TARGET:+$CARGO_BUILD_TARGET/}release/harbourlight-shell\" resources/harbourlight-shell"
+icons = ["icons/icon.png", "icons/icon.icns"]
+resources = [{ src = "resources/harbourlight-shell", target = "harbourlight-shell" }]
+
+[package.metadata.packager.macos]
+minimum-system-version = "14.0"
+# `-` is an ad-hoc signature so arm64 macOS runs the app without a Developer ID
+# certificate. package.yml swaps this line when APPLE_SIGNING_IDENTITY is set.
+signing-identity = "-"
+
+[package.metadata.packager.dmg]
+window-size = { width = 660, height = 400 }

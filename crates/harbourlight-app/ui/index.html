@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Harbourlight</title>
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="7" fill="#142B40" />
+          <polygon points="16,10 29,6 29,16" fill="#F4CB83" opacity="0.9" />
+          <path d="M12.5 25L14 13h4l1.5 12z" fill="#F7F5EF" />
+          <rect x="13" y="9" width="6" height="4" rx="1" fill="#F4CB83" />
+          <rect x="10" y="25" width="12" height="2.2" rx="1" fill="#D5E1E9" />
+        </svg>
+        <div>
+          <h1>Harbourlight</h1>
+          <p class="tagline">Your web. Your space.</p>
+        </div>
+      </div>
+      <span id="output-dir" class="output-dir" title="Destination folder for new apps"></span>
+    </header>
+
+    <main class="layout">
+      <section class="panel create-panel">
+        <h2>New web app</h2>
+        <form id="create-form">
+          <label>
+            Name
+            <input id="app-name" type="text" placeholder="Mail" required />
+          </label>
+          <label>
+            URL
+            <input id="app-url" type="url" placeholder="https://mail.example.com/" required />
+          </label>
+          <label>
+            Icon path <span class="optional">(optional)</span>
+            <input id="app-icon" type="text" placeholder="/path/to/icon.png or .icns" />
+          </label>
+          <button type="submit" id="create-btn" class="btn primary">Create app</button>
+          <p id="form-status" class="status" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <section class="panel list-panel">
+        <div class="list-header">
+          <h2>Your apps</h2>
+          <button type="button" id="refresh-btn" class="btn ghost">Refresh</button>
+        </div>
+        <div id="apps-list" class="apps-list"></div>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>
