@@ -1,3 +1,30 @@
+## [0.4.0] - 2026-12-23
+
+### 🚀 Features
+
+- *(updater)* Support ETag and If-Modified-Since conditional GET
+
+### 🐛 Bug Fixes
+
+- Name
+
+### 📚 Documentation
+
+- *(openspec)* Archive completed changes and sync specs
+
+### 🚜 Refactor
+
+- *(gen)* Split lib.rs into platform modules
+
+### 🎨 Styling
+
+- Apply pinned rustfmt configuration
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* Merge master into develop after v0.3.0
+- *(release)* Package release archives and checksums per platform
+- *(conventions)* Add check scripts, rustfmt pin, audit, and docs
 ## [0.3.0] - 2026-12-22
 
 ### 🚀 Features
