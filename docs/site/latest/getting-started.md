@@ -5,16 +5,49 @@ version: latest
 
 # Getting started
 
-Prebuilt release downloads are not published yet. On **macOS 14 or newer**, you
-can build the runtime shell and generator from source today.
+Download a prebuilt release archive from
+[GitHub Releases](https://github.com/pilgrimagesoftware/Harbourlight/releases/latest),
+or build `harbourlight-shell` and `harbourlight-gen` from source.
 
-## Prerequisites
+## Download prebuilt binaries
 
-- macOS 14 or newer (Apple Silicon or Intel).
+Each release attaches archives containing `harbourlight-gen`,
+`harbourlight-shell`, `LICENSE.md`, and `README.md`, plus a `SHA256SUMS` file:
+
+| Platform | Archive |
+| --- | --- |
+| macOS 14+ (Apple Silicon) | `Harbourlight_<version>_aarch64-apple-darwin.tar.gz` |
+| Linux (`x86_64`) | `Harbourlight_<version>_x86_64-unknown-linux-gnu.tar.gz` |
+| Linux (`arm64`) | `Harbourlight_<version>_aarch64-unknown-linux-gnu.tar.gz` |
+| Windows (`x86_64`) | `Harbourlight_<version>_x86_64-pc-windows-msvc.zip` |
+
+Verify downloads against `SHA256SUMS`:
+
+```sh
+shasum -a 256 -c SHA256SUMS   # macOS
+sha256sum -c SHA256SUMS       # Linux
+```
+
+> **macOS Gatekeeper note:** Prebuilt macOS binaries are ad-hoc signed rather
+> than notarised with a Developer ID certificate. If you download the archive
+> through a browser and macOS blocks execution, clear the quarantine attribute
+> after extracting:
+>
+> ```sh
+> xattr -d com.apple.quarantine ./harbourlight-gen ./harbourlight-shell
+> ```
+
+## Build from source
+
+### Prerequisites
+
+- macOS 14 or newer (Apple Silicon or Intel), Linux, or Windows.
 - `rustup` (the pinned toolchain in `rust-toolchain.toml` installs on first use).
-- Xcode Command Line Tools (`sips`, `iconutil`, and `codesign`).
+- On macOS: Xcode Command Line Tools (`sips`, `iconutil`, and `codesign`).
+- On Linux: WebKitGTK / GTK development headers (`libwebkit2gtk-4.1-dev`,
+  `libxdo-dev`, `libssl-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`).
 
-## Build the shell and generator
+### Build the shell and generator
 
 From the repository root:
 
