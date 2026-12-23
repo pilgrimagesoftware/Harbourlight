@@ -16,10 +16,8 @@ fn parses_filter_lines_and_skips_comments() {
         ! another comment
         @@||ads.example.com/allowed.js
     "#;
-    assert_eq!(
-        parse_filter_list(raw),
-        vec!["||ads.example.com^", "@@||ads.example.com/allowed.js"]
-    );
+    assert_eq!(parse_filter_list(raw),
+               vec!["||ads.example.com^", "@@||ads.example.com/allowed.js"]);
 }
 
 #[test]
@@ -35,10 +33,8 @@ fn compiles_default_rules_into_apple_content_blocking_json() {
 
 #[test]
 fn supports_exception_rules() {
-    let rules = vec![
-        "||ads.example.com^".to_owned(),
-        "@@||ads.example.com/ok.js".to_owned(),
-    ];
+    let rules = vec!["||ads.example.com^".to_owned(),
+                     "@@||ads.example.com/ok.js".to_owned(),];
     let compiled = compile_content_blocking(&rules).unwrap();
     assert!(compiled.json.contains("ignore-previous-rules"));
     assert!(compiled.rule_count >= 2);
@@ -62,72 +58,50 @@ fn rule_list_identifier_is_stable_and_tracks_content() {
     modified.rules.push("||tracker.example^".to_owned());
     assert_ne!(rule_list_identifier(&a), rule_list_identifier(&modified));
 
-    let named = FilterList {
-        name: "EasyList (Main)!".to_owned(),
-        rules: vec!["||ads.test^".to_owned()],
-    };
+    let named = FilterList { name:  "EasyList (Main)!".to_owned(),
+                             rules: vec!["||ads.test^".to_owned()], };
     let id = rule_list_identifier(&named);
     assert!(id.starts_with("app.harbourlight.blocker.easylist-main."));
 }
 
 #[test]
 fn filter_engine_blocks_matching_requests_and_honors_exceptions() {
-    let lists = vec![
-        default_filter_list(),
-        FilterList {
-            name: "custom".to_owned(),
-            rules: vec![
-                "||ads.example.com^".to_owned(),
-                "@@||ads.example.com/ok.js".to_owned(),
-            ],
-        },
-    ];
+    let lists = vec![default_filter_list(),
+                     FilterList { name:  "custom".to_owned(),
+                                  rules: vec!["||ads.example.com^".to_owned(),
+                                              "@@||ads.example.com/ok.js".to_owned(),], },];
     let engine = FilterEngine::from_lists(&lists);
     fn assert_send_sync<T: Send + Sync>() {}
     assert_send_sync::<FilterEngine>();
-    assert!(engine.should_block(
-        "https://stats.g.doubleclick.net/dc.js",
-        "https://app.example.org/",
-        "script",
-        "GET",
-    ));
-    assert!(engine.should_block(
-        "https://ads.example.com/banner.js",
-        "https://app.example.org/",
-        "script",
-        "GET",
-    ));
-    assert!(!engine.should_block(
-        "https://ads.example.com/ok.js",
-        "https://app.example.org/",
-        "script",
-        "GET",
-    ));
-    assert!(!engine.should_block(
-        "https://app.example.org/app.js",
-        "https://app.example.org/",
-        "script",
-        "GET",
-    ));
+    assert!(engine.should_block("https://stats.g.doubleclick.net/dc.js",
+                                "https://app.example.org/",
+                                "script",
+                                "GET",));
+    assert!(engine.should_block("https://ads.example.com/banner.js",
+                                "https://app.example.org/",
+                                "script",
+                                "GET",));
+    assert!(!engine.should_block("https://ads.example.com/ok.js",
+                                 "https://app.example.org/",
+                                 "script",
+                                 "GET",));
+    assert!(!engine.should_block("https://app.example.org/app.js",
+                                 "https://app.example.org/",
+                                 "script",
+                                 "GET",));
 }
 
 #[test]
 fn stale_identifiers_selects_only_inactive_harbourlight_entries() {
-    let existing = vec![
-        "com.apple.WebPrivacy.DefaultContentRuleList".to_owned(),
-        "app.harbourlight.blocker.01-ads.aaaa".to_owned(),
-        "app.harbourlight.blocker.02-local.oldhash".to_owned(),
-        "app.harbourlight.blocker.02-local.newhash".to_owned(),
-        "org.other.blocker.list".to_owned(),
-    ];
-    let active = vec![
-        "app.harbourlight.blocker.01-ads.aaaa".to_owned(),
-        "app.harbourlight.blocker.02-local.newhash".to_owned(),
-    ];
-    assert_eq!(
-        stale_identifiers(&existing, &active),
-        vec!["app.harbourlight.blocker.02-local.oldhash"]
-    );
+    let existing = vec!["com.apple.WebPrivacy.DefaultContentRuleList".to_owned(),
+                        "app.harbourlight.blocker.01-ads.aaaa".to_owned(),
+                        "app.harbourlight.blocker.02-local.oldhash".to_owned(),
+                        "app.harbourlight.blocker.02-local.newhash".to_owned(),
+                        "org.other.blocker.list".to_owned(),];
+    let active = vec!["app.harbourlight.blocker.01-ads.aaaa".to_owned(),
+                      "app.harbourlight.blocker.02-local.newhash".to_owned(),];
+    assert_eq!(stale_identifiers(&existing, &active),
+               vec!["app.harbourlight.blocker.02-local.oldhash"]);
 }
 
 #[test]
@@ -135,15 +109,10 @@ fn default_subscriptions_include_easylist_and_easyprivacy() {
     assert_eq!(DEFAULT_SUBSCRIPTIONS.len(), 2);
     assert_eq!(DEFAULT_SUBSCRIPTIONS[0].file_name, "01-easylist.txt");
     assert_eq!(DEFAULT_SUBSCRIPTIONS[1].file_name, "02-easyprivacy.txt");
-    assert!(
-        DEFAULT_SUBSCRIPTIONS
-            .iter()
-            .all(|s| s.url.starts_with("https://"))
-    );
-    assert_eq!(
-        DEFAULT_REFRESH_INTERVAL,
-        Duration::from_secs(7 * 24 * 60 * 60)
-    );
+    assert!(DEFAULT_SUBSCRIPTIONS.iter()
+                                 .all(|s| s.url.starts_with("https://")));
+    assert_eq!(DEFAULT_REFRESH_INTERVAL,
+               Duration::from_secs(7 * 24 * 60 * 60));
 }
 
 #[test]
@@ -160,20 +129,12 @@ fn is_stale_respects_max_age_and_clock_skew() {
 #[test]
 fn validate_subscription_text_accepts_rules_and_rejects_bad_payloads() {
     assert!(validate_subscription_text("! Title: EasyList\n||ads.example.com^\n").is_ok());
-    assert!(matches!(
-        validate_subscription_text("   \n\t "),
-        Err(BlockerError::InvalidSubscription(_))
-    ));
-    assert!(matches!(
-        validate_subscription_text("<!DOCTYPE html><html><body>503</body></html>"),
-        Err(BlockerError::InvalidSubscription(_))
-    ));
-    assert!(matches!(
-        validate_subscription_text("<html><body>Error</body></html>"),
-        Err(BlockerError::InvalidSubscription(_))
-    ));
-    assert!(matches!(
-        validate_subscription_text("! only comments\n! nothing else\n"),
-        Err(BlockerError::InvalidSubscription(_))
-    ));
+    assert!(matches!(validate_subscription_text("   \n\t "),
+                     Err(BlockerError::InvalidSubscription(_))));
+    assert!(matches!(validate_subscription_text("<!DOCTYPE html><html><body>503</body></html>"),
+                     Err(BlockerError::InvalidSubscription(_))));
+    assert!(matches!(validate_subscription_text("<html><body>Error</body></html>"),
+                     Err(BlockerError::InvalidSubscription(_))));
+    assert!(matches!(validate_subscription_text("! only comments\n! nothing else\n"),
+                     Err(BlockerError::InvalidSubscription(_))));
 }

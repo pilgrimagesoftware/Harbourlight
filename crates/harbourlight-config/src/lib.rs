@@ -12,8 +12,8 @@ pub const CONFIG_FILE_NAME: &str = "harbourlight.json";
 /// One wrapped web app.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppConfig {
-    pub name: String,
-    pub url: Url,
+    pub name:       String,
+    pub url:        Url,
     /// Selects this app's isolated storage. The 16 bytes feed Tauri's
     /// `profile_identifier`.
     pub profile_id: Uuid,

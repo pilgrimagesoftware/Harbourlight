@@ -21,13 +21,11 @@ fn profile_bytes_match_uuid() {
 
 #[test]
 fn rejects_invalid_configs() {
-    let cases = [
-        (doc("  ", "https://example.com/"), "empty"),
-        (doc("App", "file:///etc/passwd"), "scheme"),
-        (doc("App", "javascript:alert(1)"), "scheme"),
-        (doc("App", "not a url"), "parse"),
-        ("{}".to_owned(), "parse"),
-    ];
+    let cases = [(doc("  ", "https://example.com/"), "empty"),
+                 (doc("App", "file:///etc/passwd"), "scheme"),
+                 (doc("App", "javascript:alert(1)"), "scheme"),
+                 (doc("App", "not a url"), "parse"),
+                 ("{}".to_owned(), "parse")];
     for (json, kind) in cases {
         let err = AppConfig::from_json(&json).unwrap_err();
         let matches = match kind {

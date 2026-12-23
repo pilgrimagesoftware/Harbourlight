@@ -33,18 +33,15 @@ pub enum ShellError {
 /// Places to look for the config, in order: beside the executable, then the
 /// macOS bundle `Resources` directory.
 pub fn config_candidates(exe_dir: &Path) -> [PathBuf; 2] {
-    [
-        exe_dir.join(CONFIG_FILE_NAME),
-        exe_dir.join(BUNDLE_RESOURCES_DIR).join(CONFIG_FILE_NAME),
-    ]
+    [exe_dir.join(CONFIG_FILE_NAME),
+     exe_dir.join(BUNDLE_RESOURCES_DIR).join(CONFIG_FILE_NAME)]
 }
 
 /// Load the config from the first candidate path that exists.
 pub fn load_config(exe_dir: &Path) -> Result<AppConfig, ShellError> {
-    let path = config_candidates(exe_dir)
-        .into_iter()
-        .find(|path| path.is_file())
-        .ok_or(ShellError::ConfigNotFound)?;
+    let path = config_candidates(exe_dir).into_iter()
+                                         .find(|path| path.is_file())
+                                         .ok_or(ShellError::ConfigNotFound)?;
     Ok(AppConfig::from_json(&std::fs::read_to_string(path)?)?)
 }
 
@@ -62,9 +59,8 @@ pub enum BlocklistSource {
 
 /// Per-app webview data directory under the OS app-data directory.
 pub fn data_directory(app_data_dir: &Path, profile_id: &Uuid) -> PathBuf {
-    app_data_dir
-        .join(DATA_ROOT_DIR)
-        .join(profile_id.to_string())
+    app_data_dir.join(DATA_ROOT_DIR)
+                .join(profile_id.to_string())
 }
 
 /// Shared filter-list directory under the OS app-data directory.
@@ -73,34 +69,31 @@ pub fn shared_blocklists_dir(app_data_dir: &Path) -> PathBuf {
 }
 
 fn load_blocklists_from_dir(dir: &Path) -> Vec<FilterList> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Ok(entries) = std::fs::read_dir(dir)
+    else {
         return Vec::new();
     };
-    let mut paths: Vec<PathBuf> = entries
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.is_file()
+    let mut paths: Vec<PathBuf> = entries.filter_map(Result::ok)
+                                         .map(|entry| entry.path())
+                                         .filter(|path| {
+                                             path.is_file()
                 && path
                     .extension()
                     .and_then(|ext| ext.to_str())
                     .is_some_and(|ext| ext.eq_ignore_ascii_case("txt"))
-        })
-        .collect();
+                                         })
+                                         .collect();
     paths.sort();
 
     let mut lists = Vec::with_capacity(paths.len());
     for path in paths {
         if let Ok(text) = std::fs::read_to_string(&path) {
-            let name = path
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or("list")
-                .to_owned();
-            lists.push(FilterList {
-                name,
-                rules: parse_filter_list(&text),
-            });
+            let name = path.file_stem()
+                           .and_then(|s| s.to_str())
+                           .unwrap_or("list")
+                           .to_owned();
+            lists.push(FilterList { name,
+                                    rules: parse_filter_list(&text) });
         }
     }
     lists
@@ -114,14 +107,10 @@ fn load_blocklists_from_dir(dir: &Path) -> Vec<FilterList> {
 ///    `Contents/Resources/`.
 /// 3. Shared `shared_dir/*.txt` (when supplied and non-empty).
 /// 4. Built-in starter rules.
-pub fn load_blocklists_with_source(
-    exe_dir: &Path,
-    shared_dir: Option<&Path>,
-) -> (Vec<FilterList>, BlocklistSource) {
-    let dir_candidates = [
-        exe_dir.join(BLOCKLISTS_DIR_NAME),
-        exe_dir.join(BUNDLE_RESOURCES_DIR).join(BLOCKLISTS_DIR_NAME),
-    ];
+pub fn load_blocklists_with_source(exe_dir: &Path, shared_dir: Option<&Path>)
+                                   -> (Vec<FilterList>, BlocklistSource) {
+    let dir_candidates = [exe_dir.join(BLOCKLISTS_DIR_NAME),
+                          exe_dir.join(BUNDLE_RESOURCES_DIR).join(BLOCKLISTS_DIR_NAME)];
     for dir in dir_candidates {
         let lists = load_blocklists_from_dir(&dir);
         if !lists.is_empty() {
@@ -129,21 +118,15 @@ pub fn load_blocklists_with_source(
         }
     }
 
-    let file_candidates = [
-        exe_dir.join(BLOCKLIST_FILE_NAME),
-        exe_dir.join(BUNDLE_RESOURCES_DIR).join(BLOCKLIST_FILE_NAME),
-    ];
+    let file_candidates = [exe_dir.join(BLOCKLIST_FILE_NAME),
+                           exe_dir.join(BUNDLE_RESOURCES_DIR).join(BLOCKLIST_FILE_NAME)];
     for path in file_candidates {
         if path.is_file()
-            && let Ok(text) = std::fs::read_to_string(&path)
+           && let Ok(text) = std::fs::read_to_string(&path)
         {
-            return (
-                vec![FilterList {
-                    name: "custom".to_owned(),
-                    rules: parse_filter_list(&text),
-                }],
-                BlocklistSource::LocalOverride,
-            );
+            return (vec![FilterList { name:  "custom".to_owned(),
+                                      rules: parse_filter_list(&text), }],
+                    BlocklistSource::LocalOverride);
         }
     }
 
@@ -165,9 +148,8 @@ pub fn load_blocklists(exe_dir: &Path) -> Vec<FilterList> {
 
 /// Convenience helper returning the first list's rules (or defaults).
 pub fn load_blocklist(exe_dir: &Path) -> Vec<String> {
-    load_blocklists(exe_dir)
-        .into_iter()
-        .next()
-        .map(|list| list.rules)
-        .unwrap_or_default()
+    load_blocklists(exe_dir).into_iter()
+                            .next()
+                            .map(|list| list.rules)
+                            .unwrap_or_default()
 }
