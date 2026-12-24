@@ -1,7 +1,7 @@
 ---
 id: ADR-0014
 title: In-place app editing with preserved profiles and optional site favicon fetching
-status: proposed
+status: accepted
 date: 2026-12-24
 tags: [desktop-app, editing, icons, security]
 ---
