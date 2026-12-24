@@ -24,13 +24,22 @@ support inside `harbourlight-shell` today. Instead, document the per-platform
 constraints accurately in `docs/feasibility.md` and `docs/site/latest/faq.md`,
 and direct users to each platform's working alternatives:
 
-- **macOS 14+ (`WKWebView`):** `WKWebExtension` / `WKWebExtensionController`
-  was introduced only in **macOS 15.4** (not macOS 14.0–15.3), so hosting
-  Safari Web Extensions directly would break Harbourlight's macOS 14 minimum
-  (`ADR-0003`). In addition, 1Password's extension relies on native messaging /
-  XPC pairing with the 1Password desktop app. Users can rely on **1Password
-  Quick Access / Universal Autofill** (`Cmd+\` or system hotkey) and macOS
-  AutoFill instead.
+- **macOS 14+ (`WKWebView`):** `WKWebExtension`, `WKWebExtensionController`,
+  and `WKWebExtensionContext` were introduced only in **macOS 15.4** (not
+  14.0–15.3), so hosting Web Extensions directly would break Harbourlight's
+  macOS 14 minimum (`ADR-0003`). Even on macOS 15.4+:
+  - `wry`/Tauri does not wrap `WKWebExtension`, requiring a custom native
+    `WKWebExtensionControllerDelegate` implementation (tabs, windows, popups,
+    permissions, and native messaging).
+  - `1Password for Safari.app` ships as a Mac App Store `.appex`, not a drop-in
+    unpacked MV2/MV3 directory.
+  - 1Password validates the connecting browser's cryptographic code signature
+    and requires it to live in `/Applications` (generated Harbourlight apps
+    currently install to `~/Applications`). Its manual **Settings → Browser →
+    Add Browser** allowlist would have to be repeated per generated app, and
+    whether it accepts ad-hoc signatures (`ADR-0012`) is unverified.
+  - Users can rely on **1Password Quick Access / Universal Autofill** (`Cmd+\`
+    or system hotkey) and macOS AutoFill instead.
 - **Windows (WebView2):** WebView2 exposes
   `CoreWebView2Profile.AddBrowserExtensionAsync` for Chromium extensions, but
   1Password does not work out of the box inside isolated third-party WebView2

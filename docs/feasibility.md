@@ -68,7 +68,7 @@ Date: 2026-12-24. Source: vendor and upstream documentation review (issue #47, `
 
 | Platform | Engine | 1Password extension status | Working alternative today |
 | --- | --- | --- | --- |
-| macOS 14+ | `WKWebView` | **Unsupported on macOS 14.0–15.3** (`WKWebExtension` arrived in macOS 15.4); native messaging pairing in third-party hosts is unverified | 1Password **Quick Access / Universal Autofill** and macOS system AutoFill |
+| macOS 14+ | `WKWebView` | **Unsupported on macOS 14.0–15.3** (`WKWebExtension` arrived in 15.4); even on 15.4+, `.appex` loading, `WKWebExtensionControllerDelegate` plumbing, `/Applications` signature check, and ad-hoc **Add Browser** pairing remain unverified | 1Password **Quick Access / Universal Autofill** and macOS system AutoFill |
 | Windows | WebView2 | **Not available out of the box**; requires programmatic `CoreWebView2Profile.AddBrowserExtensionAsync` plus native messaging host pairing (unverified live) | 1Password desktop app / Quick Access |
 | Linux | WebKitGTK 4.1 | **Unsupported** (no compatible native messaging bridge; 1Password restricts its extension to vetted Chromium/Gecko browsers) | 1Password desktop app clipboard or `op` CLI |
 
