@@ -45,6 +45,33 @@ wry and Tauri expose no request blocking. All three platforms need native code t
 - Windows: copy exe plus shortcut. WebView2 ships with Windows 10 (since April 2018) and 11. SmartScreen behavior for unsigned exes is unverified.
 - Linux: `.deb` declares `webkit2gtk-4.1`. AppImage needs WebKitGTK 4.1 on the host or bundled (unclear). Hand-written `.desktop` entries are unverified.
 
+## 4. Passkeys (WebAuthn)
+
+Date: 2026-12-24. Source: vendor and upstream documentation review (issue #46). Live hardware/OS verification remains pending on Windows and Linux; macOS constraints are architectural rather than ad-hoc bugs.
+
+| Platform | Engine | Passkeys / WebAuthn status | Primary constraint |
+| --- | --- | --- | --- |
+| macOS 14+ | `WKWebView` | **Blocked for arbitrary third-party sites** | Requires `com.apple.developer.associated-domains` (`webcredentials:<domain>`), a matching `apple-app-site-association` (AASA) file hosted by the relying party, and a Team ID provisioning profile (incompatible with ad-hoc signing per `ADR-0005`). Conditional UI (autofill) is also unsupported in embedded `WKWebView`. |
+| Windows | WebView2 (Evergreen Chromium) | **Supported by engine; unverified live** | Communicates with Windows Hello / `webauthn.dll` inside a persistent, writable `userDataFolder` (`data_directory` keyed by `profile_id`). Requires HTTPS (or `http://localhost`), one browser process per `userDataFolder`, non-ephemeral mode, and WebAuthn redirection in RDP/VDI sessions. |
+| Linux | WebKitGTK 4.1 (`libwebkit2gtk-4.1`) | **Unsupported upstream** | Upstream WebKit Bug #205350 (`[WPE][GTK] Support WebAuthn`) remains unimplemented. Multi-process sandboxing (for example Flatpak) prevents direct `libfido2` integration in the web process; upstream direction points toward a system portal / `credentialsd`. |
+
+### Implications for `harbourlight-shell`
+
+- **macOS (`ADR-0005`, `ADR-0012`):** Paid Developer ID signing and notarisation are off the roadmap unless Apple removes the paywall. Even if signing changed, Apple's Associated Domains requirement cannot be satisfied for arbitrary third-party sites (such as `mail.google.com` or `github.com`) because Harbourlight does not control their `apple-app-site-association` files. `com.apple.developer.web-browser.public-key-credential` is restricted to approved full web browsers.
+- **macOS alternative to evaluate:** Apple's recommended API for arbitrary third-party sign-in with passkeys is `ASWebAuthenticationSession` (runs out-of-process with Safari's credential mediation). However, its session/cookie store is separate from a persistent per-app `WKWebsiteDataStore`, so it only helps apps whose auth flow supports token/callback handoff or if users accept signing in via Safari when prompted.
+- **Windows:** Harbourlight already targets a persistent per-app `data_directory` keyed by `profile_id` over HTTPS, which matches WebView2's Windows Hello requirements. Confirm `PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()` on a Windows host alongside prototype steps 1 and 4.
+- **Linux:** No in-app workaround exists inside WebKitGTK 4.1 today; document the limitation clearly and revisit when upstream WebKitGTK / `credentialsd` lands.
+
+## 5. Password managers / 1Password extension
+
+Date: 2026-12-24. Source: vendor and upstream documentation review (issue #47, `ADR-0013`).
+
+| Platform | Engine | 1Password extension status | Working alternative today |
+| --- | --- | --- | --- |
+| macOS 14+ | `WKWebView` | **Unsupported on macOS 14.0–15.3** (`WKWebExtension` arrived in 15.4); even on 15.4+, `.appex` loading, `WKWebExtensionControllerDelegate` plumbing, `/Applications` signature check, and ad-hoc **Add Browser** pairing remain unverified | 1Password **Quick Access / Universal Autofill** and macOS system AutoFill |
+| Windows | WebView2 | **Not available out of the box**; requires programmatic `CoreWebView2Profile.AddBrowserExtensionAsync` plus native messaging host pairing (unverified live) | 1Password desktop app / Quick Access |
+| Linux | WebKitGTK 4.1 | **Unsupported** (no compatible native messaging bridge; 1Password restricts its extension to vetted Chromium/Gecko browsers) | 1Password desktop app clipboard or `op` CLI |
+
 ## Prototype plan
 
 Each step has a pass or fail result.
@@ -72,4 +99,4 @@ Each step has a pass or fail result.
 
 ## Open decisions
 
-- Distribution of shared bundles: Developer ID and notarization need a paid Apple account. Without it, bundles are generated and signed on the user's machine only.
+- Shared macOS bundle signing: **resolved (`ADR-0012`).** Harbourlight uses ad-hoc signing permanently; paid Developer ID signing and notarisation are not on the roadmap unless Apple removes the paywall.

@@ -25,4 +25,4 @@ Related ADRs: ADR-0002, ADR-0003.
 - macOS 13 or older storage isolation fallback (decided in ADR-0003).
 - Native ad/tracker blocking (covered by `macos-adblock`).
 - App bundle generation (covered by `macos-generator`).
-- Developer ID signing or notarisation (open decision in ADR-0005).
+- Developer ID signing or notarisation (not planned; see ADR-0005 and ADR-0012).

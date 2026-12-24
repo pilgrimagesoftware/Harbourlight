@@ -9,6 +9,32 @@ Download Harbourlight from
 [GitHub Releases](https://github.com/pilgrimagesoftware/Harbourlight/releases/latest),
 or build it from source.
 
+## Install with Homebrew (macOS)
+
+On **macOS 14 or newer (Apple Silicon)**, install via the Pilgrimage Software
+Homebrew tap:
+
+```sh
+brew tap pilgrimagesoftware/tap
+brew trust pilgrimagesoftware/tap
+brew install --cask harbourlight
+```
+
+Homebrew 7 refuses to load a cask from a third-party tap until you trust it
+(`Refusing to load cask ... from untrusted tap`), so the `brew trust` step is
+required. It records the tap in `~/.homebrew/trust.json` (or
+`$XDG_CONFIG_HOME/homebrew/trust.json`).
+
+The cask installs `Harbourlight.app` to `/Applications` and clears the
+Gatekeeper quarantine attribute automatically, so the manual `xattr` step below
+is not needed. Update with:
+
+```sh
+brew upgrade --cask harbourlight
+```
+
+There is no Linux formula yet; use the release archive below.
+
 ## Download and install
 
 | Platform | Download | Contents |
@@ -33,6 +59,28 @@ or build it from source.
 3. Open **Harbourlight** from Applications or Spotlight to create, launch, and
    remove web apps without using the terminal.
 
+### Updates
+
+The desktop app queries
+`https://api.github.com/repos/pilgrimagesoftware/Harbourlight/releases/latest`
+(15-second timeout, 1 MiB response cap) and compares stable `MAJOR.MINOR.PATCH`
+release tags against the installed version. Prerelease tags are ignored.
+
+- **Automatic checks:** enabled by default on a **Daily** schedule. Open
+  **Update settings** in the top bar to turn automatic checks off or switch the
+  frequency between **Daily**, **Weekly**, and **Monthly**. Preferences are
+  saved immediately in `<app_data_dir>/Harbourlight/settings.json`.
+- **Manual checks:** click **Check for updates** in the top bar at any time —
+  this runs even if automatic checks are disabled.
+- **Upgrade guidance:** when a newer release is available, a dismissible banner
+  appears with a **View release** button opening the GitHub Release page. On
+  macOS, if Harbourlight detects a Homebrew cask installation under
+  `/Applications` or `~/Applications`, the banner also displays a copyable
+  `brew upgrade --cask harbourlight` command.
+
+See [Configuration](../configuration/#launcher-settings) for the full
+`settings.json` schema.
+
 ### Verify checksums
 
 Every release attaches a `SHA256SUMS` file covering all downloads:
@@ -41,6 +89,15 @@ Every release attaches a `SHA256SUMS` file covering all downloads:
 shasum -a 256 -c SHA256SUMS   # macOS
 sha256sum -c SHA256SUMS       # Linux
 ```
+
+## Quick presets
+
+The desktop app includes a curated **Preset** dropdown (Gmail, Google
+Calendar, Outlook, Fastmail, Slack, Discord, GitHub, Notion, Linear, YouTube,
+Bluesky, and Mastodon) that prefills the name and URL in one click. Both fields
+remain editable before creation for Workspace domains or self-hosted instances,
+and third-party logos are intentionally omitted so you can supply your own icon
+file if you wish.
 
 ## Build from source
 

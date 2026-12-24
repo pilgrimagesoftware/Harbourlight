@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 use std::process::Command;
 
-use harbourlight_config::{AppConfig, ConfigError};
+use harbourlight_config::{AppConfig, ConfigError, Theme};
 pub use linux::{generate_linux_app, render_desktop_entry};
 pub use macos::{generate_macos_bundle, render_info_plist};
 use thiserror::Error;
@@ -56,6 +56,7 @@ pub struct GenOptions {
     pub blocklists: Option<PathBuf>,
     pub bundle_id:  Option<String>,
     pub profile_id: Option<Uuid>,
+    pub theme:      Theme,
     pub sign:       bool,
     pub overwrite:  bool,
 }
@@ -234,7 +235,8 @@ pub(crate) fn install_blocklists(files: &[PathBuf], resources_dir: &Path) -> Res
 pub(crate) fn prepare_app(opts: &GenOptions, suffix: &str) -> Result<PreparedApp, GenError> {
     let config = AppConfig { name:       opts.name.clone(),
                              url:        opts.url.clone(),
-                             profile_id: opts.profile_id.unwrap_or_else(Uuid::new_v4), };
+                             profile_id: opts.profile_id.unwrap_or_else(Uuid::new_v4),
+                             theme:      opts.theme, };
     let config_json = serde_json::to_string_pretty(&config)?;
     // Reuse harbourlight-config's validation rules without duplicating them.
     let config = AppConfig::from_json(&config_json)?;

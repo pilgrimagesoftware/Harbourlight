@@ -4,15 +4,112 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
+use harbourlight_config::Theme;
 use harbourlight_gen::{GenOptions, TargetPlatform, derive_bundle_id, generate_app};
 use tauri::{AppHandle, Manager};
 use url::Url;
 use uuid::Uuid;
 
+use crate::presets::{self, AppPreset};
 use crate::registry::{
-    AppEntry, AppSummary, RegistryError, default_apps_dir, generated_app_executable, load_registry,
-    locate_shell_binary, registry_path, save_registry,
+    AppEntry, AppSummary, RegistryError, UpdateFrequency, UpdatePreferences, default_apps_dir,
+    generated_app_executable, load_registry, load_settings, locate_shell_binary, registry_path,
+    save_registry, save_settings, settings_path,
 };
+use crate::updates::{
+    UpdateStatus, check_for_updates_default, current_epoch_secs, is_check_due,
+    open_release_url as open_release_url_impl,
+};
+
+/// Convert Harbourlight's `Theme` enum into Tauri's optional window theme.
+pub(crate) fn to_tauri_theme(theme: Theme) -> Option<tauri::Theme> {
+    match theme {
+        Theme::System => None,
+        Theme::Light => Some(tauri::Theme::Light),
+        Theme::Dark => Some(tauri::Theme::Dark),
+    }
+}
+
+fn resolve_settings_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let data_dir = app.path().data_dir().map_err(|e| e.to_string())?;
+    Ok(settings_path(&data_dir))
+}
+
+#[tauri::command]
+pub fn get_theme(app: AppHandle) -> Result<Theme, String> {
+    let path = resolve_settings_path(&app)?;
+    let settings = load_settings(&path).map_err(|e| e.to_string())?;
+    Ok(settings.theme)
+}
+
+#[tauri::command]
+pub fn set_theme(app: AppHandle, theme: String) -> Result<Theme, String> {
+    let parsed: Theme = theme.parse()
+                             .map_err(|e: harbourlight_config::ConfigError| e.to_string())?;
+    let path = resolve_settings_path(&app)?;
+    let mut settings = load_settings(&path).unwrap_or_default();
+    settings.theme = parsed;
+    save_settings(&path, &settings).map_err(|e| e.to_string())?;
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_theme(to_tauri_theme(parsed));
+    }
+    Ok(parsed)
+}
+
+#[tauri::command]
+pub fn get_update_preferences(app: AppHandle) -> Result<UpdatePreferences, String> {
+    let path = resolve_settings_path(&app)?;
+    let settings = load_settings(&path).map_err(|e| e.to_string())?;
+    Ok(settings.update_preferences())
+}
+
+#[tauri::command]
+pub fn set_update_preferences(app: AppHandle, auto_check_updates: bool,
+                              update_check_frequency: String)
+                              -> Result<UpdatePreferences, String> {
+    let frequency: UpdateFrequency =
+        update_check_frequency.parse()
+                              .map_err(|e: RegistryError| e.to_string())?;
+    let path = resolve_settings_path(&app)?;
+    let mut settings = load_settings(&path).unwrap_or_default();
+    settings.auto_check_updates = auto_check_updates;
+    settings.update_check_frequency = frequency;
+    save_settings(&path, &settings).map_err(|e| e.to_string())?;
+    Ok(settings.update_preferences())
+}
+
+#[tauri::command]
+pub async fn check_for_updates(app: AppHandle, force: bool)
+                               -> Result<Option<UpdateStatus>, String> {
+    let settings_file = resolve_settings_path(&app)?;
+    let now = current_epoch_secs();
+    if !force {
+        let settings = load_settings(&settings_file).unwrap_or_default();
+        if !is_check_due(settings.last_update_check,
+                         now,
+                         settings.auto_check_updates,
+                         settings.update_check_frequency)
+        {
+            return Ok(None);
+        }
+    }
+
+    let status = tauri::async_runtime::spawn_blocking(check_for_updates_default)
+        .await
+        .map_err(|e| format!("Update check task failed: {e}"))?
+        .map_err(|e| e.to_string())?;
+
+    let mut settings = load_settings(&settings_file).unwrap_or_default();
+    settings.last_update_check = Some(status.checked_at);
+    let _ = save_settings(&settings_file, &settings);
+
+    Ok(Some(status))
+}
+
+#[tauri::command]
+pub fn open_release_url(url: String) -> Result<(), String> {
+    open_release_url_impl(&url).map_err(|e| e.to_string())
+}
 
 fn resolve_registry_path(app: &AppHandle) -> Result<PathBuf, String> {
     let data_dir = app.path().data_dir().map_err(|e| e.to_string())?;
@@ -39,6 +136,11 @@ pub fn default_output_dir(app: AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command]
+pub fn list_presets() -> Vec<AppPreset> {
+    presets::list_presets()
+}
+
+#[tauri::command]
 pub fn list_apps(app: AppHandle) -> Result<Vec<AppSummary>, String> {
     let path = resolve_registry_path(&app)?;
     let entries = load_registry(&path).map_err(|e| e.to_string())?;
@@ -46,9 +148,14 @@ pub fn list_apps(app: AppHandle) -> Result<Vec<AppSummary>, String> {
 }
 
 #[tauri::command]
-pub fn create_app(app: AppHandle, name: String, url: String, icon_path: Option<String>)
+pub fn create_app(app: AppHandle, name: String, url: String, icon_path: Option<String>,
+                  theme: Option<String>)
                   -> Result<AppSummary, String> {
     let parsed_url = Url::parse(url.trim()).map_err(|e| format!("Invalid URL: {e}"))?;
+    let parsed_theme = match theme {
+        Some(raw) if !raw.trim().is_empty() => raw.parse::<Theme>().map_err(|e| e.to_string())?,
+        _ => Theme::System,
+    };
     let shell_bin = resolve_shell_binary()?;
     let output_dir = resolve_default_apps_dir(&app)?;
     let profile_id = Uuid::new_v4();
@@ -65,6 +172,7 @@ pub fn create_app(app: AppHandle, name: String, url: String, icon_path: Option<S
                             blocklists: None,
                             bundle_id: Some(bundle_id.clone()),
                             profile_id: Some(profile_id),
+                            theme: parsed_theme,
                             sign: cfg!(target_os = "macos"),
                             overwrite: false };
     let app_path = generate_app(&opts, TargetPlatform::host()).map_err(|e| e.to_string())?;
@@ -73,7 +181,8 @@ pub fn create_app(app: AppHandle, name: String, url: String, icon_path: Option<S
                            name: opts.name,
                            url: parsed_url,
                            bundle_id,
-                           app_path };
+                           app_path,
+                           theme: parsed_theme };
     let reg_path = resolve_registry_path(&app)?;
     let mut entries = load_registry(&reg_path).map_err(|e| e.to_string())?;
     entries.push(entry.clone());
