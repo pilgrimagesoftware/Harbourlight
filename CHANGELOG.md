@@ -1,3 +1,22 @@
+## [0.7.0] - 2026-12-24
+
+### 🚀 Features
+
+- *(app)* Add option to use site favicon as app icon
+- *(app)* Add in-place app editing, ADR-0014, OpenSpec, and docs
+
+### 🐛 Bug Fixes
+
+- *(docs)* Resolve CodeQL js/xss-through-dom in version selector
+
+### 📚 Documentation
+
+- *(adr)* Accept ADR-0013 (#47)
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* Merge master into develop after v0.6.0
+- Accept ADR-0014, archive spec, and clean up release metadata
 ## [0.6.0] - 2026-12-24
 
 ### 🚀 Features
