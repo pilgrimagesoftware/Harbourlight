@@ -1,3 +1,23 @@
+## [0.6.0] - 2026-12-24
+
+### 🚀 Features
+
+- *(homebrew)* Add tap template, release job, and install docs
+- *(theme)* Support light, dark, and system colour scheme (#48)
+- *(presets)* Add curated common web-app presets (#49)
+- *(updates)* Check GitHub Releases and detect Homebrew installs (#45)
+- *(updates)* Add enable/frequency settings, ADR-0010, OpenSpec, and docs
+
+### 📚 Documentation
+
+- *(passkeys)* Document WebAuthn support and constraints (#46)
+- *(presets)* Add ADR-0011, OpenSpec change, and architecture update
+- Accept ADRs 10-11, archive specs, resolve signing, and record #47
+- *(1password)* Detail macOS 15.4 WKWebExtension and signature hurdles
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* Merge master into develop after v0.5.0
 ## [0.5.0] - 2026-12-24
 
 ### 🚀 Features
