@@ -39,6 +39,13 @@
         <h2>New web app</h2>
         <form id="create-form">
           <label>
+            Preset <span class="optional">(optional)</span>
+            <select id="app-preset" aria-label="Preset">
+              <option value="">Choose a preset…</option>
+            </select>
+            <span class="field-hint">Prefills name and URL — edit freely before creating.</span>
+          </label>
+          <label>
             Name
             <input id="app-name" type="text" placeholder="Mail" required />
           </label>
