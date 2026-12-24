@@ -1,9 +1,29 @@
 {% assign selected = page.version | default: site.data.versions.latest %}
 <label class="version-picker" for="version-select">Version
-  <select id="version-select" onchange="window.location.href=this.value">
+  <select id="version-select">
     {% for version in site.data.versions.versions %}
-      <option value="{{ version.path | relative_url }}" {% if version.id == selected %}selected{% endif %}>{{ version.label }}</option>
+      <option value="{{ version.id }}" {% if version.id == selected %}selected{% endif %}>{{ version.label }}</option>
     {% endfor %}
   </select>
 </label>
+<script>
+  (function () {
+    var urls = {
+      {% for version in site.data.versions.versions %}
+      {{ version.id | jsonify }}: {{ version.path | relative_url | jsonify }}{% unless forloop.last %},{% endunless %}
+      {% endfor %}
+    };
+    var sel = document.getElementById("version-select");
+    if (sel) {
+      sel.addEventListener("change", function () {
+        var target = Object.prototype.hasOwnProperty.call(urls, sel.value)
+          ? urls[sel.value]
+          : null;
+        if (target) {
+          window.location.assign(target);
+        }
+      });
+    }
+  })();
+</script>
 <noscript><nav class="version-links" aria-label="Documentation versions">{% for version in site.data.versions.versions %}<a href="{{ version.path | relative_url }}">{{ version.label }}</a>{% endfor %}</nav></noscript>
