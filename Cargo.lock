@@ -1248,7 +1248,7 @@ dependencies = [
 
 [[package]]
 name = "harbourlight-app"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "harbourlight-config",
  "harbourlight-gen",
@@ -1264,7 +1264,7 @@ dependencies = [
 
 [[package]]
 name = "harbourlight-blocker"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "adblock",
  "serde_json",
@@ -1274,7 +1274,7 @@ dependencies = [
 
 [[package]]
 name = "harbourlight-config"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1285,7 +1285,7 @@ dependencies = [
 
 [[package]]
 name = "harbourlight-gen"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "clap",
  "harbourlight-config",
@@ -1297,7 +1297,7 @@ dependencies = [
 
 [[package]]
 name = "harbourlight-shell"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "block2",
  "gio-sys",
