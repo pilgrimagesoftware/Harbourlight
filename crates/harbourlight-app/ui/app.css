@@ -17,6 +17,8 @@
   --btn-primary-hover: var(--navy-soft);
   --danger: #a23b2a;
   --danger-bg: #fbeeea;
+  --amber-bg: #fdf5e4;
+  --amber-border: #e2bd73;
   --topbar-bg: var(--navy);
   --radius: 10px;
 }
@@ -36,6 +38,8 @@
     --btn-primary-hover: #f7d79d;
     --danger: #f5b5a8;
     --danger-bg: #46201b;
+    --amber-bg: #2a2415;
+    --amber-border: #7a602d;
     --topbar-bg: #09131d;
   }
 }
@@ -54,6 +58,8 @@
   --btn-primary-hover: #f7d79d;
   --danger: #f5b5a8;
   --danger-bg: #46201b;
+  --amber-bg: #2a2415;
+  --amber-border: #7a602d;
   --topbar-bg: #09131d;
 }
 
@@ -86,7 +92,8 @@ body {
   min-width: 0;
 }
 
-.theme-control select {
+.theme-control select,
+.topbar-btn {
   background: rgba(255, 255, 255, 0.08);
   color: var(--ivory);
   border: 1px solid rgba(213, 225, 233, 0.35);
@@ -94,6 +101,51 @@ body {
   padding: 5px 8px;
   font-size: 12px;
   width: auto;
+}
+
+.topbar-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.update-banner {
+  max-width: 1052px;
+  margin: 16px auto 0;
+  padding: 12px 16px;
+  background: var(--amber-bg);
+  border: 1px solid var(--amber-border);
+  border-radius: var(--radius);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.update-banner[hidden] {
+  display: none;
+}
+
+.update-banner-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.update-command {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.update-banner-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .sr-only {

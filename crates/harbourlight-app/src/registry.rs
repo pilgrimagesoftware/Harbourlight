@@ -19,7 +19,9 @@ use crate::constants::{
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppSettings {
     #[serde(default)]
-    pub theme: Theme,
+    pub theme:             Theme,
+    #[serde(default)]
+    pub last_update_check: Option<u64>,
 }
 
 /// A generated web app tracked by the desktop launcher.

@@ -114,7 +114,8 @@ fn settings_roundtrip_atomically_with_system_default() {
     let path = settings_path(&dir);
     assert_eq!(load_settings(&path).unwrap(), AppSettings::default());
 
-    let dark = AppSettings { theme: Theme::Dark };
+    let dark = AppSettings { theme:             Theme::Dark,
+                             last_update_check: Some(1_766_500_000), };
     save_settings(&path, &dark).unwrap();
     assert_eq!(load_settings(&path).unwrap(), dark);
 

@@ -59,6 +59,14 @@ There is no Linux formula yet; use the release archive below.
 3. Open **Harbourlight** from Applications or Spotlight to create, launch, and
    remove web apps without using the terminal.
 
+### Updates
+
+The desktop app checks GitHub Releases once per day (and on demand via
+**Check for updates** in the top bar). When a newer stable release is
+available, it links directly to the release page — or displays a copyable
+`brew upgrade --cask harbourlight` command when it detects a macOS Homebrew
+cask installation.
+
 ### Verify checksums
 
 Every release attaches a `SHA256SUMS` file covering all downloads:

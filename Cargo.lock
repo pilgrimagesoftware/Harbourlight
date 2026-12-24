@@ -1252,6 +1252,7 @@ version = "0.5.0"
 dependencies = [
  "harbourlight-config",
  "harbourlight-gen",
+ "reqwest",
  "serde",
  "serde_json",
  "tauri",
