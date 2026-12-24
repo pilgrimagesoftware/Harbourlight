@@ -263,3 +263,23 @@ pub fn generated_app_executable(app_path: &Path) -> PathBuf {
         app_path.join(SHELL_BIN_UNIX)
     }
 }
+
+/// Locate the existing icon stored inside a generated app bundle or folder.
+pub fn existing_bundle_icon(app_path: &Path) -> Option<PathBuf> {
+    if cfg!(target_os = "macos") {
+        let icns = app_path.join("Contents/Resources/AppIcon.icns");
+        icns.is_file().then_some(icns)
+    }
+    else if cfg!(target_os = "windows") {
+        let ico = app_path.join("icon.ico");
+        ico.is_file().then_some(ico)
+    }
+    else {
+        let png = app_path.join("icon.png");
+        if png.is_file() {
+            return Some(png);
+        }
+        let svg = app_path.join("icon.svg");
+        svg.is_file().then_some(svg)
+    }
+}

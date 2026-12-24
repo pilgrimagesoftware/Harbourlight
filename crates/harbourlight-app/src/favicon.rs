@@ -47,6 +47,14 @@ pub struct FaviconFile {
 }
 
 impl FaviconFile {
+    /// Copy an existing icon file into a temporary file cleaned up on drop.
+    pub fn copy_from(src: &Path) -> Result<Self, std::io::Error> {
+        let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("bin");
+        let dest = std::env::temp_dir().join(format!("hl-icon-keep-{}.{ext}", Uuid::new_v4()));
+        fs::copy(src, &dest)?;
+        Ok(Self { path: dest })
+    }
+
     /// Path to the downloaded (and converted, if needed) icon file on disk.
     pub fn path(&self) -> &Path {
         &self.path

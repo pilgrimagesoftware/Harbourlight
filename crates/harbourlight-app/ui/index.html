@@ -82,9 +82,9 @@
 
     <main class="layout">
       <section class="panel create-panel">
-        <h2>New web app</h2>
+        <h2 id="form-heading">New web app</h2>
         <form id="create-form">
-          <label>
+          <label id="preset-field">
             Preset <span class="optional">(optional)</span>
             <select id="app-preset" aria-label="Preset">
               <option value="">Choose a preset…</option>
@@ -115,7 +115,13 @@
               <option value="dark">Dark</option>
             </select>
           </label>
-          <button type="submit" id="create-btn" class="btn primary">Create app</button>
+          <p id="edit-hint" class="field-hint" hidden>
+            Editing preserves your existing logins and session data.
+          </p>
+          <div class="form-actions">
+            <button type="submit" id="create-btn" class="btn primary">Create app</button>
+            <button type="button" id="cancel-edit-btn" class="btn ghost" hidden>Cancel</button>
+          </div>
           <p id="form-status" class="status" role="status" aria-live="polite"></p>
         </form>
       </section>

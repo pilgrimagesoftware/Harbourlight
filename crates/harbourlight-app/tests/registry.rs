@@ -2,9 +2,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use harbourlight_app::registry::{
-    AppEntry, AppSettings, RegistryError, default_apps_dir, generated_app_executable,
-    load_registry, load_settings, locate_shell_binary, registry_path, save_registry, save_settings,
-    settings_path,
+    AppEntry, AppSettings, RegistryError, default_apps_dir, existing_bundle_icon,
+    generated_app_executable, load_registry, load_settings, locate_shell_binary, registry_path,
+    save_registry, save_settings, settings_path,
 };
 use harbourlight_config::Theme;
 use url::Url;
@@ -136,5 +136,26 @@ fn settings_roundtrip_atomically_with_system_default() {
                                                             .map(|e| e.unwrap().file_name())
                                                             .collect();
     assert_eq!(files.len(), 1);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn locates_existing_bundle_icon_per_platform() {
+    let dir = scratch("existing-icon");
+    assert_eq!(existing_bundle_icon(&dir), None);
+
+    let expected = if cfg!(target_os = "macos") {
+        dir.join("Contents/Resources/AppIcon.icns")
+    }
+    else if cfg!(target_os = "windows") {
+        dir.join("icon.ico")
+    }
+    else {
+        dir.join("icon.png")
+    };
+    fs::create_dir_all(expected.parent().unwrap()).unwrap();
+    fs::write(&expected, b"icon").unwrap();
+    assert_eq!(existing_bundle_icon(&dir), Some(expected));
+
     let _ = fs::remove_dir_all(&dir);
 }
