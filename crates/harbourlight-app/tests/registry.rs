@@ -114,9 +114,23 @@ fn settings_roundtrip_atomically_with_system_default() {
     let path = settings_path(&dir);
     assert_eq!(load_settings(&path).unwrap(), AppSettings::default());
 
-    let dark = AppSettings { theme: Theme::Dark };
+    let dark = AppSettings { theme:                  Theme::Dark,
+                             auto_check_updates:     false,
+                             update_check_frequency:
+                                 harbourlight_app::registry::UpdateFrequency::Weekly,
+                             last_update_check:      Some(1_766_500_000), };
     save_settings(&path, &dark).unwrap();
     assert_eq!(load_settings(&path).unwrap(), dark);
+
+    // Backward compatibility: older settings.json containing only `theme`
+    // defaults auto_check_updates=true and update_check_frequency=daily.
+    fs::write(&path, r#"{"theme":"light"}"#).unwrap();
+    let legacy = load_settings(&path).unwrap();
+    assert_eq!(legacy.theme, Theme::Light);
+    assert!(legacy.auto_check_updates);
+    assert_eq!(legacy.update_check_frequency,
+               harbourlight_app::registry::UpdateFrequency::Daily);
+    assert_eq!(legacy.last_update_check, None);
 
     let files: Vec<_> = fs::read_dir(path.parent().unwrap()).unwrap()
                                                             .map(|e| e.unwrap().file_name())

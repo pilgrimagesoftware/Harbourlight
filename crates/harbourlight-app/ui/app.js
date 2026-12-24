@@ -12,6 +12,22 @@ const statusEl = document.getElementById("form-status");
 const listEl = document.getElementById("apps-list");
 const refreshBtn = document.getElementById("refresh-btn");
 const outputDirEl = document.getElementById("output-dir");
+const checkUpdatesBtn = document.getElementById("check-updates-btn");
+const updateSettingsBtn = document.getElementById("update-settings-btn");
+const updateSettingsPanel = document.getElementById("update-settings-panel");
+const autoCheckUpdatesInput = document.getElementById("auto-check-updates");
+const updateFrequencySelect = document.getElementById("update-frequency");
+const updateSettingsStatus = document.getElementById("update-settings-status");
+const updateBanner = document.getElementById("update-banner");
+const updateBannerTitle = document.getElementById("update-banner-title");
+const updateBannerDetail = document.getElementById("update-banner-detail");
+const updateCommandEl = document.getElementById("update-command");
+const copyUpgradeBtn = document.getElementById("copy-upgrade-btn");
+const openReleaseBtn = document.getElementById("open-release-btn");
+const dismissUpdateBtn = document.getElementById("dismiss-update-btn");
+
+let latestReleaseUrl = "";
+let latestUpgradeCommand = "";
 
 let presetById = new Map();
 
@@ -181,6 +197,117 @@ themeSelect.addEventListener("change", async () => {
 
 refreshBtn.addEventListener("click", refresh);
 
+function showUpdateBanner(info) {
+  latestReleaseUrl = info.release_url;
+  latestUpgradeCommand = info.upgrade_command || "";
+  updateBannerTitle.textContent = `Harbourlight v${info.latest_version} is available`;
+  updateBannerDetail.textContent = `(installed: v${info.current_version}).`;
+  if (latestUpgradeCommand) {
+    updateCommandEl.textContent = latestUpgradeCommand;
+    updateCommandEl.hidden = false;
+    copyUpgradeBtn.hidden = false;
+  } else {
+    updateCommandEl.hidden = true;
+    copyUpgradeBtn.hidden = true;
+  }
+  updateBanner.hidden = false;
+}
+
+async function checkForUpdates(force) {
+  if (force) {
+    checkUpdatesBtn.disabled = true;
+    setStatus("Checking for updates…");
+  }
+  try {
+    const result = await invoke("check_for_updates", { force });
+    if (!result) {
+      return;
+    }
+    if (result.update_available) {
+      showUpdateBanner(result);
+      if (force) {
+        setStatus(`Update available: v${result.latest_version}.`);
+      }
+    } else {
+      updateBanner.hidden = true;
+      if (force) {
+        setStatus(`Harbourlight is up to date (v${result.current_version}).`);
+      }
+    }
+  } catch (err) {
+    if (force) {
+      setStatus(`Update check failed: ${err}`, true);
+    }
+  } finally {
+    if (force) {
+      checkUpdatesBtn.disabled = false;
+    }
+  }
+}
+
+function applyUpdatePreferences(prefs) {
+  autoCheckUpdatesInput.checked = Boolean(prefs.auto_check_updates);
+  updateFrequencySelect.value = prefs.update_check_frequency || "daily";
+  updateFrequencySelect.disabled = !autoCheckUpdatesInput.checked;
+}
+
+function setUpdateSettingsStatus(message, isError = false) {
+  updateSettingsStatus.textContent = message;
+  updateSettingsStatus.className = isError ? "status error" : "status";
+}
+
+async function saveUpdatePreferences() {
+  updateFrequencySelect.disabled = !autoCheckUpdatesInput.checked;
+  try {
+    const saved = await invoke("set_update_preferences", {
+      autoCheckUpdates: autoCheckUpdatesInput.checked,
+      updateCheckFrequency: updateFrequencySelect.value,
+    });
+    applyUpdatePreferences(saved);
+    setUpdateSettingsStatus(
+      saved.auto_check_updates
+        ? `Automatic checks: ${saved.update_check_frequency}.`
+        : "Automatic checks disabled."
+    );
+  } catch (err) {
+    setUpdateSettingsStatus(String(err), true);
+  }
+}
+
+updateSettingsBtn.addEventListener("click", () => {
+  const expanded = updateSettingsPanel.hidden;
+  updateSettingsPanel.hidden = !expanded;
+  updateSettingsBtn.setAttribute("aria-expanded", String(expanded));
+});
+autoCheckUpdatesInput.addEventListener("change", saveUpdatePreferences);
+updateFrequencySelect.addEventListener("change", saveUpdatePreferences);
+
+checkUpdatesBtn.addEventListener("click", () => checkForUpdates(true));
+dismissUpdateBtn.addEventListener("click", () => {
+  updateBanner.hidden = true;
+});
+openReleaseBtn.addEventListener("click", async () => {
+  if (!latestReleaseUrl) {
+    return;
+  }
+  try {
+    await invoke("open_release_url", { url: latestReleaseUrl });
+  } catch (err) {
+    setStatus(String(err), true);
+  }
+});
+copyUpgradeBtn.addEventListener("click", async () => {
+  if (!latestUpgradeCommand) {
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(latestUpgradeCommand);
+    setStatus("Copied Homebrew upgrade command.");
+  } catch (err) {
+    setStatus(`Could not copy command: ${err}`, true);
+  }
+});
+
 (async () => {
   try {
     const savedTheme = await invoke("get_theme");
@@ -200,5 +327,14 @@ refreshBtn.addEventListener("click", refresh);
   } catch {
     presetSelect.closest("label").hidden = true;
   }
+  try {
+    const prefs = await invoke("get_update_preferences");
+    applyUpdatePreferences(prefs);
+  } catch {
+    applyUpdatePreferences({ auto_check_updates: true, update_check_frequency: "daily" });
+  }
   await refresh();
+  if (autoCheckUpdatesInput.checked) {
+    checkForUpdates(false);
+  }
 })();

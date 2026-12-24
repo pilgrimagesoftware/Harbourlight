@@ -1,8 +1,10 @@
 //! Persistent registry of created Harbourlight web apps and path helpers.
 
+use std::fmt;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::str::FromStr;
 
 use harbourlight_config::Theme;
 use serde::{Deserialize, Serialize};
@@ -15,11 +17,89 @@ use crate::constants::{
     SHELL_BIN_UNIX, SHELL_BIN_WINDOWS,
 };
 
+fn default_auto_check_updates() -> bool {
+    true
+}
+
+/// How often automatic background update checks run when enabled.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateFrequency {
+    #[default]
+    Daily,
+    Weekly,
+    Monthly,
+}
+
+impl UpdateFrequency {
+    /// Interval in seconds between automatic update checks.
+    pub const fn interval_secs(self) -> u64 {
+        match self {
+            Self::Daily => 24 * 60 * 60,
+            Self::Weekly => 7 * 24 * 60 * 60,
+            Self::Monthly => 30 * 24 * 60 * 60,
+        }
+    }
+}
+
+impl fmt::Display for UpdateFrequency {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Daily => f.write_str("daily"),
+            Self::Weekly => f.write_str("weekly"),
+            Self::Monthly => f.write_str("monthly"),
+        }
+    }
+}
+
+impl FromStr for UpdateFrequency {
+    type Err = RegistryError;
+
+    fn from_str(raw: &str) -> Result<Self, Self::Err> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "daily" => Ok(Self::Daily),
+            "weekly" => Ok(Self::Weekly),
+            "monthly" => Ok(Self::Monthly),
+            other => Err(RegistryError::InvalidUpdateFrequency(other.to_owned())),
+        }
+    }
+}
+
+/// Subset of `AppSettings` exposed for the update-preferences UI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdatePreferences {
+    pub auto_check_updates:     bool,
+    pub update_check_frequency: UpdateFrequency,
+}
+
 /// Launcher-wide preferences stored in `settings.json`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppSettings {
     #[serde(default)]
-    pub theme: Theme,
+    pub theme:                  Theme,
+    #[serde(default = "default_auto_check_updates")]
+    pub auto_check_updates:     bool,
+    #[serde(default)]
+    pub update_check_frequency: UpdateFrequency,
+    #[serde(default)]
+    pub last_update_check:      Option<u64>,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self { theme:                  Theme::default(),
+               auto_check_updates:     default_auto_check_updates(),
+               update_check_frequency: UpdateFrequency::default(),
+               last_update_check:      None, }
+    }
+}
+
+impl AppSettings {
+    /// Extract the user-configurable update-check preferences.
+    pub fn update_preferences(&self) -> UpdatePreferences {
+        UpdatePreferences { auto_check_updates:     self.auto_check_updates,
+                            update_check_frequency: self.update_check_frequency, }
+    }
 }
 
 /// A generated web app tracked by the desktop launcher.
@@ -69,6 +149,8 @@ pub enum RegistryError {
     ShellNotFound,
     #[error("app not found in registry: {0}")]
     NotFound(Uuid),
+    #[error("invalid update check frequency '{0}' (expected daily, weekly, or monthly)")]
+    InvalidUpdateFrequency(String),
 }
 
 /// Path to `apps.json` under the OS app-data directory.

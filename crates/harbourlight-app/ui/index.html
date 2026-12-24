@@ -22,6 +22,18 @@
         </div>
       </div>
       <div class="topbar-controls">
+        <button type="button" id="check-updates-btn" class="btn topbar-btn">
+          Check for updates
+        </button>
+        <button
+          type="button"
+          id="update-settings-btn"
+          class="btn topbar-btn"
+          aria-expanded="false"
+          aria-controls="update-settings-panel"
+        >
+          Update settings
+        </button>
         <label class="theme-control" title="Colour scheme">
           <span class="sr-only">Colour scheme</span>
           <select id="theme-select" aria-label="Colour scheme">
@@ -33,6 +45,40 @@
         <span id="output-dir" class="output-dir" title="Destination folder for new apps"></span>
       </div>
     </header>
+
+    <section
+      id="update-settings-panel"
+      class="update-settings-panel"
+      aria-label="Update settings"
+      hidden
+    >
+      <label class="checkbox-inline">
+        <input type="checkbox" id="auto-check-updates" checked />
+        <span>Automatically check for updates</span>
+      </label>
+      <label class="frequency-inline">
+        <span>Frequency</span>
+        <select id="update-frequency" aria-label="Update check frequency">
+          <option value="daily">Daily</option>
+          <option value="weekly">Weekly</option>
+          <option value="monthly">Monthly</option>
+        </select>
+      </label>
+      <span id="update-settings-status" class="status" role="status" aria-live="polite"></span>
+    </section>
+
+    <div id="update-banner" class="update-banner" hidden role="status" aria-live="polite">
+      <div class="update-banner-text">
+        <strong id="update-banner-title"></strong>
+        <span id="update-banner-detail"></span>
+        <code id="update-command" class="update-command" hidden></code>
+      </div>
+      <div class="update-banner-actions">
+        <button type="button" id="copy-upgrade-btn" class="btn ghost" hidden>Copy command</button>
+        <button type="button" id="open-release-btn" class="btn primary">View release</button>
+        <button type="button" id="dismiss-update-btn" class="btn ghost">Dismiss</button>
+      </div>
+    </div>
 
     <main class="layout">
       <section class="panel create-panel">
