@@ -1,3 +1,21 @@
+## [0.5.0] - 2026-12-24
+
+### 🚀 Features
+
+- *(app)* Add Tauri 2 desktop launcher and macOS DMG packaging
+
+### 🐛 Bug Fixes
+
+- *(ci)* Pass --repo when uploading SHA256SUMS to release
+
+### 📚 Documentation
+
+- *(site)* Add prebuilt release download links and checksum steps
+- Accept ADR-0009, archive desktop-app, and document DMG install
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* Merge master into develop after v0.4.0
 ## [0.4.0] - 2026-12-23
 
 ### 🚀 Features
