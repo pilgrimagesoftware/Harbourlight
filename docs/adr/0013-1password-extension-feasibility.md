@@ -1,7 +1,7 @@
 ---
 id: ADR-0013
 title: 1Password browser extension feasibility and native autofill guidance
-status: proposed
+status: accepted
 date: 2026-12-24
 tags: [1password, extensions, webview, feasibility]
 ---
