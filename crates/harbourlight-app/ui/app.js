@@ -1,6 +1,7 @@
 const invoke = window.__TAURI__.core.invoke;
 
 const form = document.getElementById("create-form");
+const presetSelect = document.getElementById("app-preset");
 const nameInput = document.getElementById("app-name");
 const urlInput = document.getElementById("app-url");
 const iconInput = document.getElementById("app-icon");
@@ -11,6 +12,47 @@ const statusEl = document.getElementById("form-status");
 const listEl = document.getElementById("apps-list");
 const refreshBtn = document.getElementById("refresh-btn");
 const outputDirEl = document.getElementById("output-dir");
+
+let presetById = new Map();
+
+function renderPresets(presets) {
+  presetById = new Map();
+  const groups = new Map();
+  for (const preset of presets) {
+    presetById.set(preset.id, preset);
+    if (!groups.has(preset.category)) {
+      groups.set(preset.category, []);
+    }
+    groups.get(preset.category).push(preset);
+  }
+  presetSelect.innerHTML = "";
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = "Choose a preset…";
+  presetSelect.appendChild(placeholder);
+  for (const [category, items] of groups) {
+    const group = document.createElement("optgroup");
+    group.label = category;
+    for (const preset of items) {
+      const option = document.createElement("option");
+      option.value = preset.id;
+      option.textContent = preset.name;
+      group.appendChild(option);
+    }
+    presetSelect.appendChild(group);
+  }
+}
+
+presetSelect.addEventListener("change", () => {
+  const preset = presetById.get(presetSelect.value);
+  if (!preset) {
+    return;
+  }
+  nameInput.value = preset.name;
+  urlInput.value = preset.url;
+  setStatus(`Prefilled ${preset.name}. Adjust the name or URL if needed.`);
+  nameInput.focus();
+});
 
 function applyTheme(theme) {
   if (theme === "light" || theme === "dark") {
@@ -151,6 +193,12 @@ refreshBtn.addEventListener("click", refresh);
     outputDirEl.textContent = `Saves to ${dir}`;
   } catch {
     outputDirEl.textContent = "";
+  }
+  try {
+    const presets = await invoke("list_presets");
+    renderPresets(presets);
+  } catch {
+    presetSelect.closest("label").hidden = true;
   }
   await refresh();
 })();

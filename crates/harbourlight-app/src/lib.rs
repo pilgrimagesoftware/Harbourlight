@@ -2,6 +2,7 @@
 
 mod commands;
 pub mod constants;
+pub mod presets;
 pub mod registry;
 
 use tauri::Manager;
@@ -22,6 +23,7 @@ pub fn run() {
                              .invoke_handler(tauri::generate_handler![commands::default_output_dir,
                                                                       commands::get_theme,
                                                                       commands::set_theme,
+                                                                      commands::list_presets,
                                                                       commands::list_apps,
                                                                       commands::create_app,
                                                                       commands::launch_app,

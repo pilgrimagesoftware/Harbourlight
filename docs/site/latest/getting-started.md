@@ -68,6 +68,15 @@ shasum -a 256 -c SHA256SUMS   # macOS
 sha256sum -c SHA256SUMS       # Linux
 ```
 
+## Quick presets
+
+The desktop app includes a curated **Preset** dropdown (Gmail, Google
+Calendar, Outlook, Fastmail, Slack, Discord, GitHub, Notion, Linear, YouTube,
+Bluesky, and Mastodon) that prefills the name and URL in one click. Both fields
+remain editable before creation for Workspace domains or self-hosted instances,
+and third-party logos are intentionally omitted so you can supply your own icon
+file if you wish.
+
 ## Build from source
 
 ### Prerequisites

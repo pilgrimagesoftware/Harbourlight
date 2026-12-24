@@ -10,6 +10,7 @@ use tauri::{AppHandle, Manager};
 use url::Url;
 use uuid::Uuid;
 
+use crate::presets::{self, AppPreset};
 use crate::registry::{
     AppEntry, AppSettings, AppSummary, RegistryError, default_apps_dir, generated_app_executable,
     load_registry, load_settings, locate_shell_binary, registry_path, save_registry, save_settings,
@@ -71,6 +72,11 @@ fn resolve_shell_binary() -> Result<PathBuf, String> {
 pub fn default_output_dir(app: AppHandle) -> Result<String, String> {
     Ok(resolve_default_apps_dir(&app)?.to_string_lossy()
                                       .into_owned())
+}
+
+#[tauri::command]
+pub fn list_presets() -> Vec<AppPreset> {
+    presets::list_presets()
 }
 
 #[tauri::command]
