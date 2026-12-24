@@ -31,3 +31,21 @@ No. Harbourlight has no subscriptions, no ads, and no telemetry.
 Web apps run inside the operating system's native webview (WebKit on macOS).
 Most modern web apps work well, though websites that rely on Chrome-specific
 extensions or APIs may behave differently.
+
+## Do passkeys (WebAuthn) work?
+
+Support depends on each platform's embedded webview engine:
+
+- **macOS 14+ (`WKWebView`):** passkeys and Conditional UI autofill are
+  currently restricted for arbitrary third-party websites. Apple requires
+  Associated Domains (`webcredentials`) tied to an Apple Developer Team ID and
+  an `apple-app-site-association` file hosted by each website, which is not
+  possible for ad-hoc signed wrappers around third-party services. Use password
+  + TOTP/2FA or sign in via a full browser where passkeys are required.
+- **Windows (WebView2):** WebView2 supports Windows Hello and FIDO2 passkeys
+  for HTTPS sites inside persistent per-app profiles (live verification on a
+  Windows host is still pending).
+- **Linux (WebKitGTK 4.1):** WebAuthn is not yet implemented upstream in
+  WebKitGTK (`WebKit Bug #205350`).
+
+See the project's technical notes in `docs/feasibility.md` for full details.
