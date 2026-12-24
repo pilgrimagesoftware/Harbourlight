@@ -32,8 +32,8 @@ jobs:
       private-key-secret-name: HARBOURLIGHT_CI_PRIVATE_KEY
     secrets: inherit
 
-  # Packages harbourlight-gen and harbourlight-shell for every supported
-  # platform and attaches the archives plus SHA256SUMS to the release.
+  # Packages harbourlight-app and harbourlight-shell as a macOS DMG and
+  # Linux/Windows archives, then attaches them plus SHA256SUMS to the release.
   package:
     needs: release
     uses: ./.github/workflows/package.yml
@@ -41,3 +41,58 @@ jobs:
       tag: ${{ inputs.tag != '' && inputs.tag || github.ref_name }}
       ref: ${{ inputs.tag != '' && inputs.tag || github.ref_name }}
     secrets: inherit
+
+  # Updates Casks/harbourlight.rb in pilgrimagesoftware/homebrew-tap from
+  # packaging/homebrew/harbourlight.rb.in. Requires the Harbourlight CI GitHub
+  # App installed on pilgrimagesoftware/homebrew-tap with Contents: write.
+  homebrew:
+    needs: package
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag != '' && inputs.tag || github.ref_name }}
+
+      - name: Tap token
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.HARBOURLIGHT_CI_APP_ID }}
+          private-key: ${{ secrets.HARBOURLIGHT_CI_PRIVATE_KEY }}
+          owner: pilgrimagesoftware
+          repositories: homebrew-tap
+          permission-contents: write
+
+      - name: Render cask
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag != '' && inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS
+          sha=$(awk -v f="Harbourlight_${version}_aarch64.dmg" '$2 == f { print $1 }' SHA256SUMS)
+          [ -n "$sha" ] || { echo "::error::no checksum for Harbourlight_${version}_aarch64.dmg"; exit 1; }
+          mkdir -p tap/Casks
+          sed -e "s/@VERSION@/$version/" -e "s/@SHA256@/$sha/" \
+            packaging/homebrew/harbourlight.rb.in > tap/Casks/harbourlight.rb
+          cat tap/Casks/harbourlight.rb
+
+      - name: Push to tap
+        env:
+          TOKEN: ${{ steps.token.outputs.token }}
+          TAG: ${{ inputs.tag != '' && inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          git clone "https://x-access-token:${TOKEN}@github.com/pilgrimagesoftware/homebrew-tap.git" tap-repo
+          mkdir -p tap-repo/Casks
+          cp tap/Casks/harbourlight.rb tap-repo/Casks/harbourlight.rb
+          cd tap-repo
+          git config user.name "harbourlight-ci[bot]"
+          git config user.email "harbourlight-ci[bot]@users.noreply.github.com"
+          git add Casks/harbourlight.rb
+          git diff --cached --quiet && { echo "cask already current"; exit 0; }
+          git commit -m "chore(harbourlight): update to ${TAG#v}"
+          git push

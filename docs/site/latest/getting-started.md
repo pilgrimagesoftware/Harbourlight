@@ -9,6 +9,32 @@ Download Harbourlight from
 [GitHub Releases](https://github.com/pilgrimagesoftware/Harbourlight/releases/latest),
 or build it from source.
 
+## Install with Homebrew (macOS)
+
+On **macOS 14 or newer (Apple Silicon)**, install via the Pilgrimage Software
+Homebrew tap:
+
+```sh
+brew tap pilgrimagesoftware/tap
+brew trust pilgrimagesoftware/tap
+brew install --cask harbourlight
+```
+
+Homebrew 7 refuses to load a cask from a third-party tap until you trust it
+(`Refusing to load cask ... from untrusted tap`), so the `brew trust` step is
+required. It records the tap in `~/.homebrew/trust.json` (or
+`$XDG_CONFIG_HOME/homebrew/trust.json`).
+
+The cask installs `Harbourlight.app` to `/Applications` and clears the
+Gatekeeper quarantine attribute automatically, so the manual `xattr` step below
+is not needed. Update with:
+
+```sh
+brew upgrade --cask harbourlight
+```
+
+There is no Linux formula yet; use the release archive below.
+
 ## Download and install
 
 | Platform | Download | Contents |
