@@ -97,7 +97,23 @@ Calendar, Outlook, Fastmail, Slack, Discord, GitHub, Notion, Linear, YouTube,
 Bluesky, and Mastodon) that prefills the name and URL in one click. Both fields
 remain editable before creation for Workspace domains or self-hosted instances,
 and third-party logos are intentionally omitted so you can supply your own icon
-file if you wish.
+file — or tick **Use site favicon as icon** in the **New web app** form to
+fetch the site's favicon (such as `apple-touch-icon.png` or `favicon.ico`) when
+creating the app.
+
+## Editing existing apps
+
+In `Harbourlight.app`, click **Edit** on any app card to change its name, URL,
+colour scheme, or icon:
+
+- Your existing `profile_id` and `bundle_id` are kept intact, so cookies,
+  `localStorage`, and signed-in sessions are preserved.
+- Leave **Icon path** blank (and **Use site favicon as icon** unchecked) to
+  keep the app's current icon.
+- Renaming an app creates the new bundle first, removes the previous bundle
+  only after generation succeeds, and refuses to overwrite a different app
+  already using the target name.
+- Click **Cancel** at any time to return to **New web app**.
 
 ## Build from source
 

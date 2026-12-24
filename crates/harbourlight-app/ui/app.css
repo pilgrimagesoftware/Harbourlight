@@ -410,10 +410,15 @@ select:focus {
   color: var(--danger);
 }
 
-.app-actions {
+.app-actions,
+.form-actions {
   display: flex;
   gap: 8px;
   flex-shrink: 0;
+}
+
+.form-actions .btn.primary {
+  flex: 1;
 }
 
 @media (max-width: 720px) {

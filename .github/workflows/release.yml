@@ -59,7 +59,7 @@ jobs:
         id: token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ secrets.HARBOURLIGHT_CI_APP_ID }}
+          client-id: ${{ secrets.HARBOURLIGHT_CI_APP_ID }}
           private-key: ${{ secrets.HARBOURLIGHT_CI_PRIVATE_KEY }}
           owner: pilgrimagesoftware
           repositories: homebrew-tap
