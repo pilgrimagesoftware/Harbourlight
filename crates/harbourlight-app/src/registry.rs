@@ -1,0 +1,147 @@
+//! Persistent registry of created Harbourlight web apps and path helpers.
+
+use std::fs::{self, File};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+use url::Url;
+use uuid::Uuid;
+
+use crate::constants::{
+    APPS_REGISTRY_FILE, BUNDLE_RESOURCES_DIR, DATA_ROOT_DIR, DEFAULT_APPS_SUBDIR, SHELL_BIN_UNIX,
+    SHELL_BIN_WINDOWS,
+};
+
+/// A generated web app tracked by the desktop launcher.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppEntry {
+    pub profile_id: Uuid,
+    pub name:       String,
+    pub url:        Url,
+    pub bundle_id:  String,
+    pub app_path:   PathBuf,
+}
+
+/// View of an `AppEntry` returned to the UI with live existence status.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AppSummary {
+    pub profile_id: Uuid,
+    pub name:       String,
+    pub url:        Url,
+    pub bundle_id:  String,
+    pub app_path:   PathBuf,
+    pub exists:     bool,
+}
+
+impl AppEntry {
+    pub fn into_summary(self) -> AppSummary {
+        let exists = self.app_path.exists();
+        AppSummary { profile_id: self.profile_id,
+                     name: self.name,
+                     url: self.url,
+                     bundle_id: self.bundle_id,
+                     app_path: self.app_path,
+                     exists }
+    }
+}
+
+#[derive(Debug, Error)]
+pub enum RegistryError {
+    #[error("I/O error: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("invalid registry JSON: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("bundled runtime shell not found beside the app or in Resources")]
+    ShellNotFound,
+    #[error("app not found in registry: {0}")]
+    NotFound(Uuid),
+}
+
+/// Path to `apps.json` under the OS app-data directory.
+pub fn registry_path(app_data_dir: &Path) -> PathBuf {
+    app_data_dir.join(DATA_ROOT_DIR).join(APPS_REGISTRY_FILE)
+}
+
+/// Default folder where newly generated web apps are placed.
+pub fn default_apps_dir(app_data_dir: &Path, home_dir: Option<&Path>) -> PathBuf {
+    if cfg!(target_os = "macos")
+       && let Some(home) = home_dir
+    {
+        return home.join("Applications");
+    }
+    app_data_dir.join(DATA_ROOT_DIR).join(DEFAULT_APPS_SUBDIR)
+}
+
+/// Candidate locations for the bundled `harbourlight-shell` executable:
+/// beside the launcher executable, then macOS `Contents/Resources/`.
+pub fn shell_binary_candidates(exe_dir: &Path) -> [PathBuf; 2] {
+    let bin_name = if cfg!(target_os = "windows") {
+        SHELL_BIN_WINDOWS
+    }
+    else {
+        SHELL_BIN_UNIX
+    };
+    [exe_dir.join(bin_name),
+     exe_dir.join(BUNDLE_RESOURCES_DIR).join(bin_name)]
+}
+
+/// Locate the bundled `harbourlight-shell` executable.
+pub fn locate_shell_binary(exe_dir: &Path) -> Result<PathBuf, RegistryError> {
+    shell_binary_candidates(exe_dir).into_iter()
+                                    .find(|path| path.is_file())
+                                    .ok_or(RegistryError::ShellNotFound)
+}
+
+/// Load all tracked apps from `path` (returning empty when the file does not
+/// exist yet).
+pub fn load_registry(path: &Path) -> Result<Vec<AppEntry>, RegistryError> {
+    if !path.is_file() {
+        return Ok(Vec::new());
+    }
+    let raw = fs::read_to_string(path)?;
+    let mut entries: Vec<AppEntry> = serde_json::from_str(&raw)?;
+    entries.sort_by_key(|entry| entry.name.to_ascii_lowercase());
+    Ok(entries)
+}
+
+/// Atomically write the app registry to `path`.
+pub fn save_registry(path: &Path, entries: &[AppEntry]) -> Result<(), RegistryError> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let json = serde_json::to_string_pretty(entries)?;
+    let file_name = path.file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or(APPS_REGISTRY_FILE);
+    let tmp = path.with_file_name(format!(".{file_name}.tmp-{}", Uuid::new_v4()));
+    let write_res = (|| -> Result<(), std::io::Error> {
+        let mut file = File::create(&tmp)?;
+        file.write_all(json.as_bytes())?;
+        file.flush()?;
+        Ok(())
+    })();
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp);
+        return Err(err.into());
+    }
+    if let Err(err) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err.into());
+    }
+    Ok(())
+}
+
+/// Look up the runtime executable inside a generated app directory or bundle.
+pub fn generated_app_executable(app_path: &Path) -> PathBuf {
+    if cfg!(target_os = "macos") {
+        app_path.join("Contents/MacOS").join(SHELL_BIN_UNIX)
+    }
+    else if cfg!(target_os = "windows") {
+        app_path.join(SHELL_BIN_WINDOWS)
+    }
+    else {
+        app_path.join(SHELL_BIN_UNIX)
+    }
+}
