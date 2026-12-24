@@ -1,4 +1,4 @@
-use harbourlight_config::{AppConfig, ConfigError};
+use harbourlight_config::{AppConfig, ConfigError, Theme};
 
 const ID: &str = "6f0c1d2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f";
 
@@ -35,4 +35,25 @@ fn rejects_invalid_configs() {
         };
         assert!(matches, "{json} gave {err:?}");
     }
+}
+
+#[test]
+fn parses_theme_with_system_default_and_roundtrips() {
+    let default_cfg = AppConfig::from_json(&doc("Mail", "https://mail.example.com/")).unwrap();
+    assert_eq!(default_cfg.theme, Theme::System);
+
+    for (raw, expected) in [("system", Theme::System),
+                            ("light", Theme::Light),
+                            ("dark", Theme::Dark)]
+    {
+        let json = format!(r#"{{"name":"Mail","url":"https://mail.example.com/","profile_id":"{ID}","theme":"{raw}"}}"#);
+        let cfg = AppConfig::from_json(&json).unwrap();
+        assert_eq!(cfg.theme, expected);
+        assert_eq!(expected.to_string(), raw);
+        assert_eq!(raw.parse::<Theme>().unwrap(), expected);
+    }
+
+    assert!(matches!("sepia".parse::<Theme>(), Err(ConfigError::InvalidTheme(_))));
+    let bad = format!(r#"{{"name":"Mail","url":"https://mail.example.com/","profile_id":"{ID}","theme":"sepia"}}"#);
+    assert!(matches!(AppConfig::from_json(&bad), Err(ConfigError::Parse(_))));
 }

@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use harbourlight_config::{AppConfig, CONFIG_FILE_NAME};
+use harbourlight_config::{AppConfig, CONFIG_FILE_NAME, Theme};
 use harbourlight_gen::constants::{
     ICON_FILE_NAME, LINUX_ICON_FILE_STEM, SHELL_EXECUTABLE_NAME, WINDOWS_ICON_FILE_NAME,
     WINDOWS_SHELL_EXECUTABLE_NAME,
@@ -37,6 +37,7 @@ fn base_opts(dir: &Path, name: &str, url: &str) -> GenOptions {
                  blocklists: None,
                  bundle_id:  None,
                  profile_id: Some(Uuid::parse_str("6f0c1d2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f").unwrap()),
+                 theme:      Theme::System,
                  sign:       false,
                  overwrite:  false, }
 }

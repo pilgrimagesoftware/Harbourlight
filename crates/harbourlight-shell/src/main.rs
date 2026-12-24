@@ -1,10 +1,19 @@
 use std::error::Error;
 
+use harbourlight_config::Theme;
 use harbourlight_shell::{
     BlocklistSource, data_directory, load_blocklists_with_source, load_config,
     shared_blocklists_dir,
 };
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+
+fn tauri_theme(theme: Theme) -> Option<tauri::Theme> {
+    match theme {
+        Theme::System => None,
+        Theme::Light => Some(tauri::Theme::Light),
+        Theme::Dark => Some(tauri::Theme::Dark),
+    }
+}
 
 fn main() -> Result<(), Box<dyn Error>> {
     let exe = std::env::current_exe()?;
@@ -23,7 +32,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         let initial_url = WebviewUrl::External("about:blank".parse()?);
         let mut window = WebviewWindowBuilder::new(app, "main", initial_url)
                 .title(&config.name)
-                .profile_identifier(config.profile_bytes());
+                .profile_identifier(config.profile_bytes())
+                .theme(tauri_theme(config.theme));
         if cfg!(any(windows, target_os = "linux")) {
             let base = app.path().data_dir()?;
             window = window.data_directory(data_directory(&base, &config.profile_id));

@@ -4,15 +4,23 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use harbourlight_config::Theme;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use url::Url;
 use uuid::Uuid;
 
 use crate::constants::{
-    APPS_REGISTRY_FILE, BUNDLE_RESOURCES_DIR, DATA_ROOT_DIR, DEFAULT_APPS_SUBDIR, SHELL_BIN_UNIX,
-    SHELL_BIN_WINDOWS,
+    APPS_REGISTRY_FILE, BUNDLE_RESOURCES_DIR, DATA_ROOT_DIR, DEFAULT_APPS_SUBDIR, SETTINGS_FILE,
+    SHELL_BIN_UNIX, SHELL_BIN_WINDOWS,
 };
+
+/// Launcher-wide preferences stored in `settings.json`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppSettings {
+    #[serde(default)]
+    pub theme: Theme,
+}
 
 /// A generated web app tracked by the desktop launcher.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,6 +30,8 @@ pub struct AppEntry {
     pub url:        Url,
     pub bundle_id:  String,
     pub app_path:   PathBuf,
+    #[serde(default)]
+    pub theme:      Theme,
 }
 
 /// View of an `AppEntry` returned to the UI with live existence status.
@@ -32,6 +42,7 @@ pub struct AppSummary {
     pub url:        Url,
     pub bundle_id:  String,
     pub app_path:   PathBuf,
+    pub theme:      Theme,
     pub exists:     bool,
 }
 
@@ -43,6 +54,7 @@ impl AppEntry {
                      url: self.url,
                      bundle_id: self.bundle_id,
                      app_path: self.app_path,
+                     theme: self.theme,
                      exists }
     }
 }
@@ -62,6 +74,51 @@ pub enum RegistryError {
 /// Path to `apps.json` under the OS app-data directory.
 pub fn registry_path(app_data_dir: &Path) -> PathBuf {
     app_data_dir.join(DATA_ROOT_DIR).join(APPS_REGISTRY_FILE)
+}
+
+/// Path to `settings.json` under the OS app-data directory.
+pub fn settings_path(app_data_dir: &Path) -> PathBuf {
+    app_data_dir.join(DATA_ROOT_DIR).join(SETTINGS_FILE)
+}
+
+fn write_json_atomic(path: &Path, json: &str, fallback_name: &str) -> Result<(), RegistryError> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let file_name = path.file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or(fallback_name);
+    let tmp = path.with_file_name(format!(".{file_name}.tmp-{}", Uuid::new_v4()));
+    let write_res = (|| -> Result<(), std::io::Error> {
+        let mut file = File::create(&tmp)?;
+        file.write_all(json.as_bytes())?;
+        file.flush()?;
+        Ok(())
+    })();
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp);
+        return Err(err.into());
+    }
+    if let Err(err) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err.into());
+    }
+    Ok(())
+}
+
+/// Load launcher settings from `path` (defaulting when absent).
+pub fn load_settings(path: &Path) -> Result<AppSettings, RegistryError> {
+    if !path.is_file() {
+        return Ok(AppSettings::default());
+    }
+    let raw = fs::read_to_string(path)?;
+    Ok(serde_json::from_str(&raw)?)
+}
+
+/// Atomically persist launcher settings to `path`.
+pub fn save_settings(path: &Path, settings: &AppSettings) -> Result<(), RegistryError> {
+    let json = serde_json::to_string_pretty(settings)?;
+    write_json_atomic(path, &json, SETTINGS_FILE)
 }
 
 /// Default folder where newly generated web apps are placed.
@@ -108,29 +165,8 @@ pub fn load_registry(path: &Path) -> Result<Vec<AppEntry>, RegistryError> {
 
 /// Atomically write the app registry to `path`.
 pub fn save_registry(path: &Path, entries: &[AppEntry]) -> Result<(), RegistryError> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
     let json = serde_json::to_string_pretty(entries)?;
-    let file_name = path.file_name()
-                        .and_then(|n| n.to_str())
-                        .unwrap_or(APPS_REGISTRY_FILE);
-    let tmp = path.with_file_name(format!(".{file_name}.tmp-{}", Uuid::new_v4()));
-    let write_res = (|| -> Result<(), std::io::Error> {
-        let mut file = File::create(&tmp)?;
-        file.write_all(json.as_bytes())?;
-        file.flush()?;
-        Ok(())
-    })();
-    if let Err(err) = write_res {
-        let _ = fs::remove_file(&tmp);
-        return Err(err.into());
-    }
-    if let Err(err) = fs::rename(&tmp, path) {
-        let _ = fs::remove_file(&tmp);
-        return Err(err.into());
-    }
-    Ok(())
+    write_json_atomic(path, &json, APPS_REGISTRY_FILE)
 }
 
 /// Look up the runtime executable inside a generated app directory or bundle.

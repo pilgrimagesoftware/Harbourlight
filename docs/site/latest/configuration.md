@@ -24,7 +24,8 @@ If neither file exists, the shell exits without opening a window.
 {
   "name": "Mail",
   "url": "https://mail.example.com/",
-  "profile_id": "6f0c1d2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f"
+  "profile_id": "6f0c1d2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f",
+  "theme": "system"
 }
 ```
 
@@ -33,6 +34,11 @@ If neither file exists, the shell exits without opening a window.
 | `name` | string | Required, non-empty after trimming whitespace. Used as the window title. |
 | `url` | string | Required `http` or `https` URL. |
 | `profile_id` | UUID | Required UUID selecting the app's isolated storage profile. |
+| `theme` | string | Optional colour scheme (`system`, `light`, or `dark`; defaults to `system`). |
+
+You can also pass `--theme system|light|dark` to `harbourlight-gen` or pick a
+colour scheme when creating an app in `Harbourlight.app`. The launcher's own
+appearance preference is stored in `<app_data_dir>/Harbourlight/settings.json`.
 
 ## Storage isolation
 

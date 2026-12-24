@@ -4,15 +4,50 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
+use harbourlight_config::Theme;
 use harbourlight_gen::{GenOptions, TargetPlatform, derive_bundle_id, generate_app};
 use tauri::{AppHandle, Manager};
 use url::Url;
 use uuid::Uuid;
 
 use crate::registry::{
-    AppEntry, AppSummary, RegistryError, default_apps_dir, generated_app_executable, load_registry,
-    locate_shell_binary, registry_path, save_registry,
+    AppEntry, AppSettings, AppSummary, RegistryError, default_apps_dir, generated_app_executable,
+    load_registry, load_settings, locate_shell_binary, registry_path, save_registry, save_settings,
+    settings_path,
 };
+
+/// Convert Harbourlight's `Theme` enum into Tauri's optional window theme.
+pub(crate) fn to_tauri_theme(theme: Theme) -> Option<tauri::Theme> {
+    match theme {
+        Theme::System => None,
+        Theme::Light => Some(tauri::Theme::Light),
+        Theme::Dark => Some(tauri::Theme::Dark),
+    }
+}
+
+fn resolve_settings_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let data_dir = app.path().data_dir().map_err(|e| e.to_string())?;
+    Ok(settings_path(&data_dir))
+}
+
+#[tauri::command]
+pub fn get_theme(app: AppHandle) -> Result<Theme, String> {
+    let path = resolve_settings_path(&app)?;
+    let settings = load_settings(&path).map_err(|e| e.to_string())?;
+    Ok(settings.theme)
+}
+
+#[tauri::command]
+pub fn set_theme(app: AppHandle, theme: String) -> Result<Theme, String> {
+    let parsed: Theme = theme.parse()
+                             .map_err(|e: harbourlight_config::ConfigError| e.to_string())?;
+    let path = resolve_settings_path(&app)?;
+    save_settings(&path, &AppSettings { theme: parsed }).map_err(|e| e.to_string())?;
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_theme(to_tauri_theme(parsed));
+    }
+    Ok(parsed)
+}
 
 fn resolve_registry_path(app: &AppHandle) -> Result<PathBuf, String> {
     let data_dir = app.path().data_dir().map_err(|e| e.to_string())?;
@@ -46,9 +81,14 @@ pub fn list_apps(app: AppHandle) -> Result<Vec<AppSummary>, String> {
 }
 
 #[tauri::command]
-pub fn create_app(app: AppHandle, name: String, url: String, icon_path: Option<String>)
+pub fn create_app(app: AppHandle, name: String, url: String, icon_path: Option<String>,
+                  theme: Option<String>)
                   -> Result<AppSummary, String> {
     let parsed_url = Url::parse(url.trim()).map_err(|e| format!("Invalid URL: {e}"))?;
+    let parsed_theme = match theme {
+        Some(raw) if !raw.trim().is_empty() => raw.parse::<Theme>().map_err(|e| e.to_string())?,
+        _ => Theme::System,
+    };
     let shell_bin = resolve_shell_binary()?;
     let output_dir = resolve_default_apps_dir(&app)?;
     let profile_id = Uuid::new_v4();
@@ -65,6 +105,7 @@ pub fn create_app(app: AppHandle, name: String, url: String, icon_path: Option<S
                             blocklists: None,
                             bundle_id: Some(bundle_id.clone()),
                             profile_id: Some(profile_id),
+                            theme: parsed_theme,
                             sign: cfg!(target_os = "macos"),
                             overwrite: false };
     let app_path = generate_app(&opts, TargetPlatform::host()).map_err(|e| e.to_string())?;
@@ -73,7 +114,8 @@ pub fn create_app(app: AppHandle, name: String, url: String, icon_path: Option<S
                            name: opts.name,
                            url: parsed_url,
                            bundle_id,
-                           app_path };
+                           app_path,
+                           theme: parsed_theme };
     let reg_path = resolve_registry_path(&app)?;
     let mut entries = load_registry(&reg_path).map_err(|e| e.to_string())?;
     entries.push(entry.clone());

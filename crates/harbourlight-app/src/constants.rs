@@ -4,6 +4,9 @@ pub const DATA_ROOT_DIR: &str = "Harbourlight";
 /// File name of the JSON registry tracking created web apps.
 pub const APPS_REGISTRY_FILE: &str = "apps.json";
 
+/// File name of the launcher settings JSON (colour scheme preference).
+pub const SETTINGS_FILE: &str = "settings.json";
+
 /// Subfolder under `<app_data_dir>/Harbourlight/` for apps on Linux/Windows.
 pub const DEFAULT_APPS_SUBDIR: &str = "Apps";
 

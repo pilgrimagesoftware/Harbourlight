@@ -21,7 +21,17 @@
           <p class="tagline">Your web. Your space.</p>
         </div>
       </div>
-      <span id="output-dir" class="output-dir" title="Destination folder for new apps"></span>
+      <div class="topbar-controls">
+        <label class="theme-control" title="Colour scheme">
+          <span class="sr-only">Colour scheme</span>
+          <select id="theme-select" aria-label="Colour scheme">
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
+        <span id="output-dir" class="output-dir" title="Destination folder for new apps"></span>
+      </div>
     </header>
 
     <main class="layout">
@@ -39,6 +49,14 @@
           <label>
             Icon path <span class="optional">(optional)</span>
             <input id="app-icon" type="text" placeholder="/path/to/icon.png or .icns" />
+          </label>
+          <label>
+            Colour scheme
+            <select id="app-theme">
+              <option value="system">System</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
           </label>
           <button type="submit" id="create-btn" class="btn primary">Create app</button>
           <p id="form-status" class="status" role="status" aria-live="polite"></p>
