@@ -1,7 +1,7 @@
 ---
 id: ADR-0009
 title: Desktop launcher app and macOS DMG packaging
-status: proposed
+status: accepted
 date: 2026-12-22
 tags: [desktop-app, tauri, packaging, macos, dmg]
 ---
