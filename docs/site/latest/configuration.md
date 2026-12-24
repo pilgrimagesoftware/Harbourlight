@@ -74,4 +74,5 @@ and sessions stay separate between apps:
   data directory keyed by `profile_id`.
 
 Keep the same `profile_id` if you regenerate or update an app and want to stay
-signed in.
+signed in. Using **Edit** inside `Harbourlight.app` preserves both
+`profile_id` and your existing icon automatically.

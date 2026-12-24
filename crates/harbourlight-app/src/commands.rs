@@ -5,16 +5,19 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use harbourlight_config::Theme;
-use harbourlight_gen::{GenOptions, TargetPlatform, derive_bundle_id, generate_app};
+use harbourlight_gen::{
+    GenOptions, TargetPlatform, derive_bundle_id, generate_app, sanitize_app_file_name,
+};
 use tauri::{AppHandle, Manager};
 use url::Url;
 use uuid::Uuid;
 
+use crate::favicon::{FaviconFile, fetch_site_favicon};
 use crate::presets::{self, AppPreset};
 use crate::registry::{
     AppEntry, AppSummary, RegistryError, UpdateFrequency, UpdatePreferences, default_apps_dir,
-    generated_app_executable, load_registry, load_settings, locate_shell_binary, registry_path,
-    save_registry, save_settings, settings_path,
+    existing_bundle_icon, generated_app_executable, load_registry, load_settings,
+    locate_shell_binary, registry_path, save_registry, save_settings, settings_path,
 };
 use crate::updates::{
     UpdateStatus, check_for_updates_default, current_epoch_secs, is_check_due,
@@ -147,10 +150,47 @@ pub fn list_apps(app: AppHandle) -> Result<Vec<AppSummary>, String> {
     Ok(entries.into_iter().map(AppEntry::into_summary).collect())
 }
 
+fn planned_app_path(output_dir: &std::path::Path, name: &str) -> PathBuf {
+    let stem = sanitize_app_file_name(name);
+    if cfg!(target_os = "macos") {
+        output_dir.join(format!("{stem}.app"))
+    }
+    else {
+        output_dir.join(stem)
+    }
+}
+
+async fn resolve_icon(parsed_url: &Url, icon_path: Option<String>, use_favicon: bool,
+                      preserve_from: Option<&std::path::Path>)
+                      -> Result<(Option<FaviconFile>, Option<PathBuf>), String> {
+    if use_favicon {
+        let fetch_url = parsed_url.clone();
+        let file = tauri::async_runtime::spawn_blocking(move || fetch_site_favicon(&fetch_url))
+            .await
+            .map_err(|e| format!("Favicon fetch task failed: {e}"))?
+            .map_err(|e| format!("Could not fetch site favicon: {e}"))?;
+        let path = file.path().to_path_buf();
+        return Ok((Some(file), Some(path)));
+    }
+    let explicit = icon_path.map(|p| p.trim().to_owned())
+                            .filter(|p| !p.is_empty())
+                            .map(PathBuf::from);
+    if let Some(path) = explicit {
+        return Ok((None, Some(path)));
+    }
+    if let Some(existing_path) = preserve_from.and_then(existing_bundle_icon) {
+        let temp = FaviconFile::copy_from(&existing_path)
+            .map_err(|e| format!("Failed to preserve existing icon: {e}"))?;
+        let path = temp.path().to_path_buf();
+        return Ok((Some(temp), Some(path)));
+    }
+    Ok((None, None))
+}
+
 #[tauri::command]
-pub fn create_app(app: AppHandle, name: String, url: String, icon_path: Option<String>,
-                  theme: Option<String>)
-                  -> Result<AppSummary, String> {
+pub async fn create_app(app: AppHandle, name: String, url: String, icon_path: Option<String>,
+                        theme: Option<String>, use_favicon: Option<bool>)
+                        -> Result<AppSummary, String> {
     let parsed_url = Url::parse(url.trim()).map_err(|e| format!("Invalid URL: {e}"))?;
     let parsed_theme = match theme {
         Some(raw) if !raw.trim().is_empty() => raw.parse::<Theme>().map_err(|e| e.to_string())?,
@@ -160,9 +200,8 @@ pub fn create_app(app: AppHandle, name: String, url: String, icon_path: Option<S
     let output_dir = resolve_default_apps_dir(&app)?;
     let profile_id = Uuid::new_v4();
     let bundle_id = derive_bundle_id(&name);
-    let icon = icon_path.map(|p| p.trim().to_owned())
-                        .filter(|p| !p.is_empty())
-                        .map(PathBuf::from);
+    let (_temp_icon, icon) =
+        resolve_icon(&parsed_url, icon_path, use_favicon.unwrap_or(false), None).await?;
 
     let opts = GenOptions { name: name.trim().to_owned(),
                             url: parsed_url.clone(),
@@ -190,6 +229,71 @@ pub fn create_app(app: AppHandle, name: String, url: String, icon_path: Option<S
     save_registry(&reg_path, &entries).map_err(|e| e.to_string())?;
 
     Ok(entry.into_summary())
+}
+
+#[tauri::command]
+pub async fn update_app(app: AppHandle, profile_id: String, name: String, url: String,
+                        icon_path: Option<String>, theme: Option<String>,
+                        use_favicon: Option<bool>)
+                        -> Result<AppSummary, String> {
+    let id = Uuid::parse_str(&profile_id).map_err(|e| format!("Invalid profile ID: {e}"))?;
+    let trimmed_name = name.trim().to_owned();
+    let parsed_url = Url::parse(url.trim()).map_err(|e| format!("Invalid URL: {e}"))?;
+    let parsed_theme = match theme {
+        Some(raw) if !raw.trim().is_empty() => raw.parse::<Theme>().map_err(|e| e.to_string())?,
+        _ => Theme::System,
+    };
+
+    let reg_path = resolve_registry_path(&app)?;
+    let mut entries = load_registry(&reg_path).map_err(|e| e.to_string())?;
+    let idx = entries.iter()
+                     .position(|item| item.profile_id == id)
+                     .ok_or_else(|| RegistryError::NotFound(id).to_string())?;
+    let existing = entries[idx].clone();
+
+    let shell_bin = resolve_shell_binary()?;
+    let output_dir = existing.app_path
+                             .parent()
+                             .map(PathBuf::from)
+                             .map(Ok)
+                             .unwrap_or_else(|| resolve_default_apps_dir(&app))?;
+    let target_path = planned_app_path(&output_dir, &trimmed_name);
+    let overwrite = target_path == existing.app_path;
+
+    let (_temp_icon, icon) = resolve_icon(&parsed_url,
+                                          icon_path,
+                                          use_favicon.unwrap_or(false),
+                                          Some(&existing.app_path)).await?;
+
+    let opts = GenOptions { name: trimmed_name,
+                            url: parsed_url.clone(),
+                            shell_bin,
+                            output_dir,
+                            icon,
+                            blocklists: None,
+                            bundle_id: Some(existing.bundle_id.clone()),
+                            profile_id: Some(existing.profile_id),
+                            theme: parsed_theme,
+                            sign: cfg!(target_os = "macos"),
+                            overwrite };
+    let new_app_path = generate_app(&opts, TargetPlatform::host()).map_err(|e| e.to_string())?;
+
+    if new_app_path != existing.app_path && existing.app_path.exists() {
+        fs::remove_dir_all(&existing.app_path)
+            .map_err(|e| format!("Failed to remove previous app bundle: {e}"))?;
+    }
+
+    let updated = AppEntry { profile_id: existing.profile_id,
+                             name:       opts.name,
+                             url:        parsed_url,
+                             bundle_id:  existing.bundle_id,
+                             app_path:   new_app_path,
+                             theme:      parsed_theme, };
+    entries[idx] = updated.clone();
+    entries.sort_by_key(|item| item.name.to_ascii_lowercase());
+    save_registry(&reg_path, &entries).map_err(|e| e.to_string())?;
+
+    Ok(updated.into_summary())
 }
 
 #[tauri::command]

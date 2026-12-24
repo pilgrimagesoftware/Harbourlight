@@ -2,6 +2,7 @@
 
 mod commands;
 pub mod constants;
+pub mod favicon;
 pub mod presets;
 pub mod registry;
 pub mod updates;
@@ -31,6 +32,7 @@ pub fn run() {
                                                                       commands::open_release_url,
                                                                       commands::list_apps,
                                                                       commands::create_app,
+                                                                      commands::update_app,
                                                                       commands::launch_app,
                                                                       commands::delete_app,])
                              .run(tauri::generate_context!())
