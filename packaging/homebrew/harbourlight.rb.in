@@ -18,8 +18,8 @@ cask "harbourlight" do
   app "Harbourlight.app"
 
   # Release builds carry an ad-hoc signature (signing-identity "-" in
-  # crates/harbourlight-app/Cargo.toml) unless Developer ID credentials are set,
-  # so Gatekeeper blocks a quarantined copy.
+  # crates/harbourlight-app/Cargo.toml, see ADR-0012), so Gatekeeper blocks a
+  # quarantined copy.
   postflight_steps do
     run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "Harbourlight.app"], chdir: "{{appdir}}"
   end
