@@ -4,11 +4,22 @@ const form = document.getElementById("create-form");
 const nameInput = document.getElementById("app-name");
 const urlInput = document.getElementById("app-url");
 const iconInput = document.getElementById("app-icon");
+const appThemeSelect = document.getElementById("app-theme");
+const themeSelect = document.getElementById("theme-select");
 const createBtn = document.getElementById("create-btn");
 const statusEl = document.getElementById("form-status");
 const listEl = document.getElementById("apps-list");
 const refreshBtn = document.getElementById("refresh-btn");
 const outputDirEl = document.getElementById("output-dir");
+
+function applyTheme(theme) {
+  if (theme === "light" || theme === "dark") {
+    document.documentElement.dataset.theme = theme;
+  } else {
+    delete document.documentElement.dataset.theme;
+  }
+  themeSelect.value = theme;
+}
 
 function setStatus(message, isError = false) {
   statusEl.textContent = message;
@@ -105,6 +116,7 @@ form.addEventListener("submit", async (event) => {
       name: nameInput.value.trim(),
       url: urlInput.value.trim(),
       iconPath: iconPath || null,
+      theme: appThemeSelect.value,
     });
     form.reset();
     setStatus(`Created ${created.name}.`);
@@ -116,9 +128,24 @@ form.addEventListener("submit", async (event) => {
   }
 });
 
+themeSelect.addEventListener("change", async () => {
+  try {
+    const saved = await invoke("set_theme", { theme: themeSelect.value });
+    applyTheme(saved);
+  } catch (err) {
+    setStatus(String(err), true);
+  }
+});
+
 refreshBtn.addEventListener("click", refresh);
 
 (async () => {
+  try {
+    const savedTheme = await invoke("get_theme");
+    applyTheme(savedTheme);
+  } catch {
+    applyTheme("system");
+  }
   try {
     const dir = await invoke("default_output_dir");
     outputDirEl.textContent = `Saves to ${dir}`;

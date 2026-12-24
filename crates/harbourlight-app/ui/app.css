@@ -1,15 +1,60 @@
 :root {
+  color-scheme: light;
   --navy: #142b40;
   --navy-soft: #1e3b56;
   --amber: #f4cb83;
   --mist: #d5e1e9;
   --ivory: #f7f5ef;
+  --bg: var(--ivory);
   --surface: #ffffff;
+  --card-bg: var(--ivory);
+  --input-bg: var(--ivory);
+  --border: var(--mist);
   --text: #142b40;
   --muted: #52687c;
+  --btn-primary-bg: var(--navy);
+  --btn-primary-fg: var(--ivory);
+  --btn-primary-hover: var(--navy-soft);
   --danger: #a23b2a;
   --danger-bg: #fbeeea;
+  --topbar-bg: var(--navy);
   --radius: 10px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0c1925;
+    --surface: #142b40;
+    --card-bg: #0f2233;
+    --input-bg: #0c1925;
+    --border: #284660;
+    --text: #f7f5ef;
+    --muted: #adc0d1;
+    --btn-primary-bg: var(--amber);
+    --btn-primary-fg: #142b40;
+    --btn-primary-hover: #f7d79d;
+    --danger: #f5b5a8;
+    --danger-bg: #46201b;
+    --topbar-bg: #09131d;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0c1925;
+  --surface: #142b40;
+  --card-bg: #0f2233;
+  --input-bg: #0c1925;
+  --border: #284660;
+  --text: #f7f5ef;
+  --muted: #adc0d1;
+  --btn-primary-bg: var(--amber);
+  --btn-primary-fg: #142b40;
+  --btn-primary-hover: #f7d79d;
+  --danger: #f5b5a8;
+  --danger-bg: #46201b;
+  --topbar-bg: #09131d;
 }
 
 * {
@@ -19,19 +64,45 @@
 body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  background: var(--ivory);
+  background: var(--bg);
   color: var(--text);
   min-height: 100vh;
 }
 
 .topbar {
-  background: var(--navy);
+  background: var(--topbar-bg);
   color: var(--ivory);
   padding: 18px 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+}
+
+.topbar-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.theme-control select {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ivory);
+  border: 1px solid rgba(213, 225, 233, 0.35);
+  border-radius: 7px;
+  padding: 5px 8px;
+  font-size: 12px;
+  width: auto;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
 }
 
 .brand {
@@ -80,7 +151,7 @@ body {
 
 .panel {
   background: var(--surface);
-  border: 1px solid var(--mist);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 18px;
 }
@@ -110,17 +181,19 @@ label {
   font-weight: 400;
 }
 
-input {
+input,
+select {
   width: 100%;
   padding: 8px 10px;
-  border: 1px solid var(--mist);
+  border: 1px solid var(--border);
   border-radius: 7px;
   font-size: 13px;
   color: var(--text);
-  background: var(--ivory);
+  background: var(--input-bg);
 }
 
-input:focus {
+input:focus,
+select:focus {
   outline: 2px solid var(--amber);
   outline-offset: 1px;
   border-color: var(--navy-soft);
@@ -141,22 +214,22 @@ input:focus {
 }
 
 .btn.primary {
-  background: var(--navy);
-  color: var(--ivory);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-fg);
 }
 
 .btn.primary:hover:not(:disabled) {
-  background: var(--navy-soft);
+  background: var(--btn-primary-hover);
 }
 
 .btn.ghost {
   background: transparent;
-  border-color: var(--mist);
+  border-color: var(--border);
   color: var(--text);
 }
 
 .btn.ghost:hover:not(:disabled) {
-  background: var(--ivory);
+  background: var(--card-bg);
 }
 
 .btn.danger {
@@ -197,7 +270,7 @@ input:focus {
 }
 
 .empty {
-  border: 1px dashed var(--mist);
+  border: 1px dashed var(--border);
   border-radius: 8px;
   padding: 28px 16px;
   text-align: center;
@@ -206,14 +279,14 @@ input:focus {
 }
 
 .app-card {
-  border: 1px solid var(--mist);
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 12px 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  background: var(--ivory);
+  background: var(--card-bg);
 }
 
 .app-meta {

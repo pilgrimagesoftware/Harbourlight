@@ -2,9 +2,27 @@ use std::error::Error;
 use std::path::PathBuf;
 
 use clap::{Parser, ValueEnum};
+use harbourlight_config::Theme;
 use harbourlight_gen::{GenOptions, TargetPlatform, generate_app};
 use url::Url;
 use uuid::Uuid;
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum ThemeArg {
+    System,
+    Light,
+    Dark,
+}
+
+impl From<ThemeArg> for Theme {
+    fn from(value: ThemeArg) -> Self {
+        match value {
+            ThemeArg::System => Self::System,
+            ThemeArg::Light => Self::Light,
+            ThemeArg::Dark => Self::Dark,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
 enum TargetArg {
@@ -87,6 +105,10 @@ struct Cli {
     #[arg(long)]
     profile_id: Option<Uuid>,
 
+    /// Preferred colour scheme for the app window.
+    #[arg(long, value_enum, default_value_t = ThemeArg::System)]
+    theme: ThemeArg,
+
     /// Skip ad-hoc codesigning (macOS only).
     #[arg(long)]
     no_sign: bool,
@@ -109,6 +131,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                             blocklists: cli.blocklists,
                             bundle_id:  cli.bundle_id,
                             profile_id: cli.profile_id,
+                            theme:      cli.theme.into(),
                             sign:       !cli.no_sign,
                             overwrite:  cli.overwrite, };
     let app_path = generate_app(&opts, target)?;
