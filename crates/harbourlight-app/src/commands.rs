@@ -12,8 +12,9 @@ use uuid::Uuid;
 
 use crate::presets::{self, AppPreset};
 use crate::registry::{
-    AppEntry, AppSummary, RegistryError, default_apps_dir, generated_app_executable, load_registry,
-    load_settings, locate_shell_binary, registry_path, save_registry, save_settings, settings_path,
+    AppEntry, AppSummary, RegistryError, UpdateFrequency, UpdatePreferences, default_apps_dir,
+    generated_app_executable, load_registry, load_settings, locate_shell_binary, registry_path,
+    save_registry, save_settings, settings_path,
 };
 use crate::updates::{
     UpdateStatus, check_for_updates_default, current_epoch_secs, is_check_due,
@@ -56,13 +57,39 @@ pub fn set_theme(app: AppHandle, theme: String) -> Result<Theme, String> {
 }
 
 #[tauri::command]
+pub fn get_update_preferences(app: AppHandle) -> Result<UpdatePreferences, String> {
+    let path = resolve_settings_path(&app)?;
+    let settings = load_settings(&path).map_err(|e| e.to_string())?;
+    Ok(settings.update_preferences())
+}
+
+#[tauri::command]
+pub fn set_update_preferences(app: AppHandle, auto_check_updates: bool,
+                              update_check_frequency: String)
+                              -> Result<UpdatePreferences, String> {
+    let frequency: UpdateFrequency =
+        update_check_frequency.parse()
+                              .map_err(|e: RegistryError| e.to_string())?;
+    let path = resolve_settings_path(&app)?;
+    let mut settings = load_settings(&path).unwrap_or_default();
+    settings.auto_check_updates = auto_check_updates;
+    settings.update_check_frequency = frequency;
+    save_settings(&path, &settings).map_err(|e| e.to_string())?;
+    Ok(settings.update_preferences())
+}
+
+#[tauri::command]
 pub async fn check_for_updates(app: AppHandle, force: bool)
                                -> Result<Option<UpdateStatus>, String> {
     let settings_file = resolve_settings_path(&app)?;
     let now = current_epoch_secs();
     if !force {
         let settings = load_settings(&settings_file).unwrap_or_default();
-        if !is_check_due(settings.last_update_check, now) {
+        if !is_check_due(settings.last_update_check,
+                         now,
+                         settings.auto_check_updates,
+                         settings.update_check_frequency)
+        {
             return Ok(None);
         }
     }

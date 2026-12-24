@@ -24,6 +24,8 @@ pub fn run() {
                              .invoke_handler(tauri::generate_handler![commands::default_output_dir,
                                                                       commands::get_theme,
                                                                       commands::set_theme,
+                                                                      commands::get_update_preferences,
+                                                                      commands::set_update_preferences,
                                                                       commands::list_presets,
                                                                       commands::check_for_updates,
                                                                       commands::open_release_url,

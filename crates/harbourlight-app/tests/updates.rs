@@ -3,7 +3,8 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 
-use harbourlight_app::constants::{LATEST_RELEASE_PAGE_URL, UPDATE_CHECK_INTERVAL_SECS};
+use harbourlight_app::constants::LATEST_RELEASE_PAGE_URL;
+use harbourlight_app::registry::UpdateFrequency;
 use harbourlight_app::updates::{
     InstallMethod, UpdateError, detect_install_method_with_roots, fetch_latest_release,
     is_allowed_release_url, is_check_due, is_update_available, parse_release_json, parse_version,
@@ -92,10 +93,29 @@ fn detects_homebrew_only_for_installed_bundles_with_caskroom() {
 }
 
 #[test]
-fn respects_update_check_cooldown() {
-    assert!(is_check_due(None, 1_000));
-    assert!(!is_check_due(Some(1_000), 1_000 + UPDATE_CHECK_INTERVAL_SECS - 1));
-    assert!(is_check_due(Some(1_000), 1_000 + UPDATE_CHECK_INTERVAL_SECS));
+fn respects_update_check_enabled_and_frequency() {
+    let daily = UpdateFrequency::Daily;
+    let weekly = UpdateFrequency::Weekly;
+    let monthly = UpdateFrequency::Monthly;
+
+    // Disabled never runs automatically, even with no prior check.
+    assert!(!is_check_due(None, 1_000, false, daily));
+    assert!(!is_check_due(Some(0), 10_000_000, false, daily));
+
+    // Enabled runs immediately when never checked before.
+    assert!(is_check_due(None, 1_000, true, daily));
+
+    // Respects each configured interval boundary.
+    for freq in [daily, weekly, monthly] {
+        let interval = freq.interval_secs();
+        assert!(!is_check_due(Some(1_000), 1_000 + interval - 1, true, freq));
+        assert!(is_check_due(Some(1_000), 1_000 + interval, true, freq));
+    }
+
+    // Frequency parses case-insensitively and rejects unknown values.
+    assert_eq!("Weekly".parse::<UpdateFrequency>().unwrap(), weekly);
+    assert_eq!(monthly.to_string(), "monthly");
+    assert!("hourly".parse::<UpdateFrequency>().is_err());
 }
 
 #[test]

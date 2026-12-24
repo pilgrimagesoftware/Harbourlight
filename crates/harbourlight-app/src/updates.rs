@@ -11,8 +11,9 @@ use url::Url;
 
 use crate::constants::{
     ALLOWED_RELEASE_PREFIX, HOMEBREW_UPGRADE_CMD, LATEST_RELEASE_API_URL, LATEST_RELEASE_PAGE_URL,
-    MAX_RELEASE_JSON_BYTES, UPDATE_CHECK_INTERVAL_SECS, UPDATE_REQUEST_TIMEOUT_SECS,
+    MAX_RELEASE_JSON_BYTES, UPDATE_REQUEST_TIMEOUT_SECS,
 };
+use crate::registry::UpdateFrequency;
 
 /// How this copy of `Harbourlight` appears to have been installed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,11 +77,17 @@ pub fn current_epoch_secs() -> u64 {
                      .as_secs()
 }
 
-/// Return `true` when no automatic check has run yet or the cooldown elapsed.
-pub fn is_check_due(last_checked_epoch_secs: Option<u64>, now_epoch_secs: u64) -> bool {
+/// Return `true` when automatic update checks are enabled and either no check
+/// has run yet or the configured frequency interval has elapsed.
+pub fn is_check_due(last_checked_epoch_secs: Option<u64>, now_epoch_secs: u64, enabled: bool,
+                    frequency: UpdateFrequency)
+                    -> bool {
+    if !enabled {
+        return false;
+    }
     match last_checked_epoch_secs {
         None => true,
-        Some(prev) => now_epoch_secs.saturating_sub(prev) >= UPDATE_CHECK_INTERVAL_SECS,
+        Some(prev) => now_epoch_secs.saturating_sub(prev) >= frequency.interval_secs(),
     }
 }
 

@@ -34,9 +34,6 @@ pub const ALLOWED_RELEASE_PREFIX: &str =
 /// Command shown to Homebrew cask users when an update is available.
 pub const HOMEBREW_UPGRADE_CMD: &str = "brew upgrade --cask harbourlight";
 
-/// Minimum interval between automatic background update checks (24 hours).
-pub const UPDATE_CHECK_INTERVAL_SECS: u64 = 24 * 60 * 60;
-
 /// Maximum accepted GitHub release JSON response size (1 MiB).
 pub const MAX_RELEASE_JSON_BYTES: usize = 1024 * 1024;
 

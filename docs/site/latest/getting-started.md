@@ -61,11 +61,25 @@ There is no Linux formula yet; use the release archive below.
 
 ### Updates
 
-The desktop app checks GitHub Releases once per day (and on demand via
-**Check for updates** in the top bar). When a newer stable release is
-available, it links directly to the release page — or displays a copyable
-`brew upgrade --cask harbourlight` command when it detects a macOS Homebrew
-cask installation.
+The desktop app queries
+`https://api.github.com/repos/pilgrimagesoftware/Harbourlight/releases/latest`
+(15-second timeout, 1 MiB response cap) and compares stable `MAJOR.MINOR.PATCH`
+release tags against the installed version. Prerelease tags are ignored.
+
+- **Automatic checks:** enabled by default on a **Daily** schedule. Open
+  **Update settings** in the top bar to turn automatic checks off or switch the
+  frequency between **Daily**, **Weekly**, and **Monthly**. Preferences are
+  saved immediately in `<app_data_dir>/Harbourlight/settings.json`.
+- **Manual checks:** click **Check for updates** in the top bar at any time —
+  this runs even if automatic checks are disabled.
+- **Upgrade guidance:** when a newer release is available, a dismissible banner
+  appears with a **View release** button opening the GitHub Release page. On
+  macOS, if Harbourlight detects a Homebrew cask installation under
+  `/Applications` or `~/Applications`, the banner also displays a copyable
+  `brew upgrade --cask harbourlight` command.
+
+See [Configuration](../configuration/#launcher-settings) for the full
+`settings.json` schema.
 
 ### Verify checksums
 

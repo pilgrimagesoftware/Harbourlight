@@ -107,6 +107,44 @@ body {
   background: rgba(255, 255, 255, 0.16);
 }
 
+.update-settings-panel {
+  max-width: 1052px;
+  margin: 16px auto 0;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  font-size: 13px;
+}
+
+.update-settings-panel[hidden] {
+  display: none;
+}
+
+.checkbox-inline,
+.frequency-inline {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.checkbox-inline input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
+
+.frequency-inline select {
+  width: auto;
+  padding: 5px 8px;
+}
+
 .update-banner {
   max-width: 1052px;
   margin: 16px auto 0;
