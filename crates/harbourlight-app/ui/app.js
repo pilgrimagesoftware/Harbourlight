@@ -5,6 +5,7 @@ const presetSelect = document.getElementById("app-preset");
 const nameInput = document.getElementById("app-name");
 const urlInput = document.getElementById("app-url");
 const iconInput = document.getElementById("app-icon");
+const useFaviconInput = document.getElementById("use-favicon");
 const appThemeSelect = document.getElementById("app-theme");
 const themeSelect = document.getElementById("theme-select");
 const createBtn = document.getElementById("create-btn");
@@ -164,19 +165,31 @@ async function refresh() {
   }
 }
 
+useFaviconInput.addEventListener("change", () => {
+  iconInput.disabled = useFaviconInput.checked;
+  if (useFaviconInput.checked) {
+    iconInput.placeholder = "Fetches the site's favicon on create";
+  } else {
+    iconInput.placeholder = "/path/to/icon.png or .icns";
+  }
+});
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   createBtn.disabled = true;
-  setStatus("Creating app…");
+  setStatus(useFaviconInput.checked ? "Fetching favicon and creating app…" : "Creating app…");
   try {
     const iconPath = iconInput.value.trim();
     const created = await invoke("create_app", {
       name: nameInput.value.trim(),
       url: urlInput.value.trim(),
-      iconPath: iconPath || null,
+      iconPath: useFaviconInput.checked ? null : iconPath || null,
       theme: appThemeSelect.value,
+      useFavicon: useFaviconInput.checked,
     });
     form.reset();
+    iconInput.disabled = false;
+    iconInput.placeholder = "/path/to/icon.png or .icns";
     setStatus(`Created ${created.name}.`);
     await refresh();
   } catch (err) {

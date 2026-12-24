@@ -10,6 +10,7 @@ use tauri::{AppHandle, Manager};
 use url::Url;
 use uuid::Uuid;
 
+use crate::favicon::fetch_site_favicon;
 use crate::presets::{self, AppPreset};
 use crate::registry::{
     AppEntry, AppSummary, RegistryError, UpdateFrequency, UpdatePreferences, default_apps_dir,
@@ -148,9 +149,9 @@ pub fn list_apps(app: AppHandle) -> Result<Vec<AppSummary>, String> {
 }
 
 #[tauri::command]
-pub fn create_app(app: AppHandle, name: String, url: String, icon_path: Option<String>,
-                  theme: Option<String>)
-                  -> Result<AppSummary, String> {
+pub async fn create_app(app: AppHandle, name: String, url: String, icon_path: Option<String>,
+                        theme: Option<String>, use_favicon: Option<bool>)
+                        -> Result<AppSummary, String> {
     let parsed_url = Url::parse(url.trim()).map_err(|e| format!("Invalid URL: {e}"))?;
     let parsed_theme = match theme {
         Some(raw) if !raw.trim().is_empty() => raw.parse::<Theme>().map_err(|e| e.to_string())?,
@@ -160,9 +161,23 @@ pub fn create_app(app: AppHandle, name: String, url: String, icon_path: Option<S
     let output_dir = resolve_default_apps_dir(&app)?;
     let profile_id = Uuid::new_v4();
     let bundle_id = derive_bundle_id(&name);
-    let icon = icon_path.map(|p| p.trim().to_owned())
-                        .filter(|p| !p.is_empty())
-                        .map(PathBuf::from);
+    let fetched_icon = if use_favicon.unwrap_or(false) {
+        let fetch_url = parsed_url.clone();
+        let file = tauri::async_runtime::spawn_blocking(move || fetch_site_favicon(&fetch_url))
+            .await
+            .map_err(|e| format!("Favicon fetch task failed: {e}"))?
+            .map_err(|e| format!("Could not fetch site favicon: {e}"))?;
+        Some(file)
+    }
+    else {
+        None
+    };
+    let icon = match fetched_icon.as_ref() {
+        Some(file) => Some(file.path().to_path_buf()),
+        None => icon_path.map(|p| p.trim().to_owned())
+                         .filter(|p| !p.is_empty())
+                         .map(PathBuf::from),
+    };
 
     let opts = GenOptions { name: name.trim().to_owned(),
                             url: parsed_url.clone(),

@@ -97,7 +97,9 @@ Calendar, Outlook, Fastmail, Slack, Discord, GitHub, Notion, Linear, YouTube,
 Bluesky, and Mastodon) that prefills the name and URL in one click. Both fields
 remain editable before creation for Workspace domains or self-hosted instances,
 and third-party logos are intentionally omitted so you can supply your own icon
-file if you wish.
+file — or tick **Use site favicon as icon** in the **New web app** form to
+fetch the site's favicon (such as `apple-touch-icon.png` or `favicon.ico`) when
+creating the app.
 
 ## Build from source
 

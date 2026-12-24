@@ -2,6 +2,7 @@
 
 mod commands;
 pub mod constants;
+pub mod favicon;
 pub mod presets;
 pub mod registry;
 pub mod updates;
