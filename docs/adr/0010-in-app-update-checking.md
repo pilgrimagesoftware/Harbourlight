@@ -1,7 +1,7 @@
 ---
 id: ADR-0010
 title: In-app update checking via GitHub Releases and Homebrew detection
-status: proposed
+status: accepted
 date: 2026-12-24
 tags: [desktop-app, updates, homebrew, security]
 ---

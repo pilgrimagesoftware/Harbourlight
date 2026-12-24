@@ -1,7 +1,7 @@
 ---
 id: ADR-0011
 title: Curated web-app presets served from Rust without bundled logos
-status: proposed
+status: accepted
 date: 2026-12-24
 tags: [desktop-app, presets, licensing, ux]
 ---
