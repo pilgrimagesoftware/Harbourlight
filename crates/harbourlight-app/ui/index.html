@@ -167,6 +167,46 @@
       </form>
     </dialog>
 
+    <dialog id="report-issue-dialog" class="report-dialog" aria-labelledby="report-heading">
+      <h2 id="report-heading">Report Issue</h2>
+      <form id="report-form">
+        <label>
+          Type
+          <select id="report-kind" aria-label="Issue type">
+            <option value="bug">Bug</option>
+            <option value="enhancement">Feature request</option>
+            <option value="other">Other</option>
+          </select>
+        </label>
+        <label>
+          Subject
+          <input id="report-subject" type="text" placeholder="Subject" required />
+        </label>
+        <label>
+          Description
+          <textarea
+            id="report-description"
+            rows="6"
+            placeholder="Steps to reproduce, and what you expected instead."
+            required
+          ></textarea>
+        </label>
+        <label>
+          Diagnostics
+          <pre id="report-diagnostics" class="report-diagnostics"></pre>
+          <span class="field-hint">
+            Attached to the report. The issue and its diagnostics are public.
+          </span>
+        </label>
+        <p id="report-route" class="field-hint">Checking for the GitHub CLI…</p>
+        <div class="form-actions">
+          <button type="submit" id="report-submit-btn" class="btn primary" disabled>Report</button>
+          <button type="button" id="report-cancel-btn" class="btn ghost">Cancel</button>
+        </div>
+        <p id="report-status" class="status" role="status" aria-live="polite"></p>
+      </form>
+    </dialog>
+
     <script src="app.js"></script>
   </body>
 </html>

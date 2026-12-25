@@ -1,0 +1,110 @@
+use std::cell::RefCell;
+
+use harbourlight_app::issue_report::{
+    ISSUE_REPO_SLUG, IssueKind, diagnostics_markdown, is_allowed_issue_url, submit_with,
+};
+use harbourlight_app::updates::InstallMethod;
+use postillion::ForgeRunner;
+
+struct CapturedIssue {
+    repo:  String,
+    title: String,
+    body:  String,
+    label: Option<String>,
+}
+
+struct FakeForge {
+    ready:    bool,
+    result:   Result<String, String>,
+    captured: RefCell<Option<CapturedIssue>>,
+}
+
+impl FakeForge {
+    fn new(ready: bool, result: Result<String, String>) -> Self {
+        Self { ready,
+               result,
+               captured: RefCell::new(None) }
+    }
+}
+
+impl ForgeRunner for FakeForge {
+    fn ready(&self) -> bool {
+        self.ready
+    }
+
+    fn create_issue(&self, repo: &str, title: &str, body: &str, label: Option<&str>)
+                    -> Result<String, String> {
+        *self.captured.borrow_mut() = Some(CapturedIssue { repo:  repo.to_owned(),
+                                                           title: title.to_owned(),
+                                                           body:  body.to_owned(),
+                                                           label: label.map(str::to_owned), });
+        self.result.clone()
+    }
+}
+
+#[test]
+fn formats_diagnostics_and_validates_issue_urls() {
+    let md = diagnostics_markdown("0.7.0", "macos", "aarch64", InstallMethod::Homebrew);
+    assert!(md.contains("- **Version:** 0.7.0"));
+    assert!(md.contains("- **OS:** macos (aarch64)"));
+    assert!(md.contains("- **Install:** homebrew"));
+
+    assert!(is_allowed_issue_url(&format!("https://github.com/{ISSUE_REPO_SLUG}/issues/new?title=hi")));
+    assert!(is_allowed_issue_url(&format!("https://github.com/{ISSUE_REPO_SLUG}/issues/63")));
+    assert!(!is_allowed_issue_url(&format!("http://github.com/{ISSUE_REPO_SLUG}/issues/63")));
+    assert!(!is_allowed_issue_url("https://github.com/other/repo/issues/new"));
+    assert!(!is_allowed_issue_url(&format!("https://user:pass@github.com/{ISSUE_REPO_SLUG}/issues/new")));
+    assert!(!is_allowed_issue_url(&format!("https://github.com/{ISSUE_REPO_SLUG}/issues-evil/1")));
+    assert!(!is_allowed_issue_url("file:///tmp/x"));
+}
+
+#[test]
+fn submits_through_gh_with_scrubbing_and_labels() {
+    let forge = FakeForge::new(true,
+                               Ok(format!("https://github.com/{ISSUE_REPO_SLUG}/issues/99")));
+    let result = submit_with("Broken button",
+                             "Clicked and nothing happened",
+                             IssueKind::Bug,
+                             "- **Path:** /Users/alice/test\n",
+                             &forge,
+                             |_| panic!("browser opener should not run"),
+                             Some("/Users/alice"));
+    assert_eq!(result.status, "filed");
+    assert_eq!(result.url.as_deref(),
+               Some("https://github.com/pilgrimagesoftware/Harbourlight/issues/99"));
+
+    let captured = forge.captured.into_inner().unwrap();
+    assert_eq!(captured.repo, ISSUE_REPO_SLUG);
+    assert_eq!(captured.title, "Broken button");
+    assert!(captured.body.contains("Clicked and nothing happened"));
+    assert!(!captured.body.contains("/Users/alice"));
+    assert_eq!(captured.label.as_deref(), Some("bug"));
+}
+
+#[test]
+fn reports_gh_failure_and_browser_fallback() {
+    let failing = FakeForge::new(true, Err("auth expired".to_owned()));
+    let failed = submit_with("T", "D", IssueKind::Other, "", &failing, |_| false, None);
+    assert_eq!(failed.status, "file_failed");
+    assert!(failed.message.contains("auth expired"));
+
+    let unavailable = FakeForge::new(false, Ok(String::new()));
+    let opened_url = RefCell::new(None);
+    let fallback = submit_with("Feature idea",
+                               "Add dark mode",
+                               IssueKind::Enhancement,
+                               "- **Version:** 0.7.0\n",
+                               &unavailable,
+                               |url| {
+                                   *opened_url.borrow_mut() = Some(url.to_owned());
+                                   true
+                               },
+                               None);
+    assert_eq!(fallback.status, "browser_ready");
+    let url = opened_url.into_inner().unwrap();
+    assert!(is_allowed_issue_url(&url));
+    assert!(url.contains("labels=enhancement"));
+
+    let browser_fail = submit_with("T", "D", IssueKind::Bug, "", &unavailable, |_| false, None);
+    assert_eq!(browser_fail.status, "browser_failed");
+}

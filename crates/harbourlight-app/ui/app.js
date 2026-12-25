@@ -446,3 +446,114 @@ copyUpgradeBtn.addEventListener("click", async () => {
     checkForUpdates(false);
   }
 })();
+
+// --- Report Issue dialog (backed by Postillion) ---
+const reportDialog = document.getElementById("report-issue-dialog");
+const reportForm = document.getElementById("report-form");
+const reportKindSelect = document.getElementById("report-kind");
+const reportSubjectInput = document.getElementById("report-subject");
+const reportDescriptionInput = document.getElementById("report-description");
+const reportDiagnosticsEl = document.getElementById("report-diagnostics");
+const reportRouteEl = document.getElementById("report-route");
+const reportSubmitBtn = document.getElementById("report-submit-btn");
+const reportCancelBtn = document.getElementById("report-cancel-btn");
+const reportStatusEl = document.getElementById("report-status");
+
+let reportSubmitting = false;
+
+function setReportStatus(message, isError = false) {
+  reportStatusEl.textContent = message;
+  reportStatusEl.className = isError ? "status error" : "status";
+}
+
+function isReportDirty() {
+  return Boolean(reportSubjectInput.value.trim() || reportDescriptionInput.value.trim());
+}
+
+function closeReportDialog(force = false) {
+  if (reportSubmitting) {
+    return;
+  }
+  if (!force && isReportDirty() && !window.confirm("Discard this report? What you entered will be lost.")) {
+    return;
+  }
+  reportForm.reset();
+  setReportStatus("");
+  if (reportDialog.open) {
+    reportDialog.close();
+  }
+}
+
+async function openReportDialog() {
+  if (reportDialog.open) {
+    return;
+  }
+  reportForm.reset();
+  setReportStatus("");
+  reportDiagnosticsEl.textContent = "Loading diagnostics…";
+  reportRouteEl.textContent = "Checking for the GitHub CLI…";
+  reportSubmitBtn.disabled = true;
+  reportDialog.showModal();
+  reportSubjectInput.focus();
+  try {
+    const ctx = await invoke("get_issue_report_context");
+    reportDiagnosticsEl.textContent = ctx.diagnostics.trim();
+    reportRouteEl.textContent = ctx.gh_ready
+      ? "Report files the issue with the GitHub CLI (gh)."
+      : "Report opens a prefilled issue in your browser.";
+    reportSubmitBtn.disabled = false;
+  } catch (err) {
+    reportDiagnosticsEl.textContent = "";
+    reportRouteEl.textContent = "Report opens a prefilled issue in your browser.";
+    setReportStatus(String(err), true);
+    reportSubmitBtn.disabled = false;
+  }
+}
+
+reportCancelBtn.addEventListener("click", () => closeReportDialog(false));
+reportDialog.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  closeReportDialog(false);
+});
+
+reportForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (reportSubmitting) {
+    return;
+  }
+  reportSubmitting = true;
+  reportSubmitBtn.disabled = true;
+  reportCancelBtn.disabled = true;
+  reportSubmitBtn.textContent = "Reporting…";
+  setReportStatus("Submitting report…");
+  try {
+    const res = await invoke("submit_issue_report", {
+      title: reportSubjectInput.value.trim(),
+      description: reportDescriptionInput.value.trim(),
+      kind: reportKindSelect.value,
+    });
+    if (res.status === "filed" || res.status === "browser_ready") {
+      reportSubmitting = false;
+      closeReportDialog(true);
+      setStatus(res.message);
+      if (res.url) {
+        await invoke("open_issue_url", { url: res.url }).catch(() => {});
+      }
+    } else {
+      setReportStatus(res.message, true);
+    }
+  } catch (err) {
+    setReportStatus(String(err), true);
+  } finally {
+    reportSubmitting = false;
+    reportSubmitBtn.disabled = false;
+    reportCancelBtn.disabled = false;
+    reportSubmitBtn.textContent = "Report";
+  }
+});
+
+if (window.__TAURI__?.event?.listen) {
+  window.__TAURI__.event.listen("open-report-issue", () => {
+    openReportDialog();
+  });
+}
