@@ -30,6 +30,18 @@ or mutating files.
 - **AND** fails without removing the previous bundle if an unrelated app
   already occupies the target path
 
+### Requirement: Dedicated edit dialog isolated from app creation
+The **New web app** sidebar (including its **Preset** dropdown) SHALL remain
+dedicated solely to creating new apps. Clicking **Edit** on an app card SHALL
+open a dedicated modal dialog identifying the target app by name, omitting the
+**Preset** dropdown, and invoking `update_app` on submit.
+
+#### Scenario: Closing the edit dialog leaves creation unaffected
+- **WHEN** a user clicks **Cancel**, presses **Escape**, or removes the app
+  currently being edited
+- **THEN** the edit dialog closes, clears the active `profile_id`, and leaves
+  the **New web app** sidebar ready to create a separate app
+
 ### Requirement: Opt-in, bounded site favicon fetching
 When **Use site favicon as icon** is enabled on create or edit,
 `harbourlight-app` SHALL fetch the site's favicon on demand inside a blocking
