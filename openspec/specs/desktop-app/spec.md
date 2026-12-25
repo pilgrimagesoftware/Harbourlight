@@ -52,3 +52,15 @@ metadata bundling `harbourlight-shell` and targeting macOS 14.0+, and
 - **WHEN** the macOS packaging job builds `Harbourlight.app` and `.dmg`
 - **THEN** `codesign --verify --deep --strict` succeeds on both the bundle
   and the copy mounted from inside the `.dmg`
+
+### Requirement: Default window dimensions and hidden-state enforcement
+`crates/harbourlight-app/tauri.conf.json` SHALL open the main launcher window
+at `960×760` (minimum `720×680`) so the **New web app** sidebar fits without
+vertical clipping, and `crates/harbourlight-app/ui/app.css` SHALL enforce
+`[hidden] { display: none !important; }` so layout rules cannot reveal hidden
+controls.
+
+#### Scenario: Full sidebar visible at default size
+- **WHEN** `Harbourlight.app` opens at its default `960×760` window size
+- **THEN** the top bar and entire **New web app** sidebar render without
+  requiring scrolling, and elements marked `hidden` remain non-rendered
