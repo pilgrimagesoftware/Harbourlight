@@ -13,6 +13,11 @@ use url::Url;
 use uuid::Uuid;
 
 use crate::favicon::{FaviconFile, fetch_site_favicon};
+use crate::issue_report::{
+    ISSUE_REPO_SLUG, IssueKind, IssueReportContext, IssueReportResult, current_diagnostics,
+    is_gh_ready, open_issue_url as open_issue_url_impl,
+    submit_issue_report as submit_issue_report_impl,
+};
 use crate::presets::{self, AppPreset};
 use crate::registry::{
     AppEntry, AppSummary, RegistryError, UpdateFrequency, UpdatePreferences, default_apps_dir,
@@ -112,6 +117,41 @@ pub async fn check_for_updates(app: AppHandle, force: bool)
 #[tauri::command]
 pub fn open_release_url(url: String) -> Result<(), String> {
     open_release_url_impl(&url).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_issue_report_context() -> Result<IssueReportContext, String> {
+    let gh_ready = tauri::async_runtime::spawn_blocking(is_gh_ready)
+        .await
+        .map_err(|e| format!("GitHub CLI check failed: {e}"))?;
+    Ok(IssueReportContext { repo: ISSUE_REPO_SLUG.to_owned(),
+                            diagnostics: current_diagnostics(),
+                            gh_ready })
+}
+
+#[tauri::command]
+pub async fn submit_issue_report(title: String, description: String, kind: String)
+                                 -> Result<IssueReportResult, String> {
+    let parsed_kind = match kind.trim().to_ascii_lowercase().as_str() {
+        "bug" => IssueKind::Bug,
+        "enhancement" | "feature" => IssueKind::Enhancement,
+        "other" => IssueKind::Other,
+        other => return Err(format!("Unknown issue type: {other}")),
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        submit_issue_report_impl(title, description, parsed_kind)
+    }).await
+      .map_err(|e| format!("Issue submission task failed: {e}"))?
+}
+
+#[tauri::command]
+pub fn open_issue_url(url: String) -> Result<(), String> {
+    if open_issue_url_impl(&url) {
+        Ok(())
+    }
+    else {
+        Err(format!("Issue link is not permitted or could not be opened: {url}"))
+    }
 }
 
 fn resolve_registry_path(app: &AppHandle) -> Result<PathBuf, String> {

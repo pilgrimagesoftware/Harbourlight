@@ -82,9 +82,9 @@
 
     <main class="layout">
       <section class="panel create-panel">
-        <h2 id="form-heading">New web app</h2>
+        <h2>New web app</h2>
         <form id="create-form">
-          <label id="preset-field">
+          <label>
             Preset <span class="optional">(optional)</span>
             <select id="app-preset" aria-label="Preset">
               <option value="">Choose a preset…</option>
@@ -115,13 +115,7 @@
               <option value="dark">Dark</option>
             </select>
           </label>
-          <p id="edit-hint" class="field-hint" hidden>
-            Editing preserves your existing logins and session data.
-          </p>
-          <div class="form-actions">
-            <button type="submit" id="create-btn" class="btn primary">Create app</button>
-            <button type="button" id="cancel-edit-btn" class="btn ghost" hidden>Cancel</button>
-          </div>
+          <button type="submit" id="create-btn" class="btn primary">Create app</button>
           <p id="form-status" class="status" role="status" aria-live="polite"></p>
         </form>
       </section>
@@ -134,6 +128,84 @@
         <div id="apps-list" class="apps-list"></div>
       </section>
     </main>
+
+    <dialog id="edit-dialog" class="edit-dialog" aria-labelledby="edit-heading">
+      <h2 id="edit-heading">Edit web app</h2>
+      <form id="edit-form">
+        <label>
+          Name
+          <input id="edit-name" type="text" required />
+        </label>
+        <label>
+          URL
+          <input id="edit-url" type="url" required />
+        </label>
+        <label>
+          Icon path <span class="optional">(optional)</span>
+          <input id="edit-icon" type="text" placeholder="Leave blank to keep current icon" />
+        </label>
+        <label class="checkbox-inline">
+          <input type="checkbox" id="edit-use-favicon" />
+          <span>Use site favicon as icon</span>
+        </label>
+        <label>
+          Colour scheme
+          <select id="edit-theme">
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
+        <p class="field-hint">
+          Editing preserves your existing logins and session data.
+        </p>
+        <div class="form-actions">
+          <button type="submit" id="save-edit-btn" class="btn primary">Save changes</button>
+          <button type="button" id="cancel-edit-btn" class="btn ghost">Cancel</button>
+        </div>
+        <p id="edit-status" class="status" role="status" aria-live="polite"></p>
+      </form>
+    </dialog>
+
+    <dialog id="report-issue-dialog" class="report-dialog" aria-labelledby="report-heading">
+      <h2 id="report-heading">Report Issue</h2>
+      <form id="report-form">
+        <label>
+          Type
+          <select id="report-kind" aria-label="Issue type">
+            <option value="bug">Bug</option>
+            <option value="enhancement">Feature request</option>
+            <option value="other">Other</option>
+          </select>
+        </label>
+        <label>
+          Subject
+          <input id="report-subject" type="text" placeholder="Subject" required />
+        </label>
+        <label>
+          Description
+          <textarea
+            id="report-description"
+            rows="6"
+            placeholder="Steps to reproduce, and what you expected instead."
+            required
+          ></textarea>
+        </label>
+        <label>
+          Diagnostics
+          <pre id="report-diagnostics" class="report-diagnostics"></pre>
+          <span class="field-hint">
+            Attached to the report. The issue and its diagnostics are public.
+          </span>
+        </label>
+        <p id="report-route" class="field-hint">Checking for the GitHub CLI…</p>
+        <div class="form-actions">
+          <button type="submit" id="report-submit-btn" class="btn primary" disabled>Report</button>
+          <button type="button" id="report-cancel-btn" class="btn ghost">Cancel</button>
+        </div>
+        <p id="report-status" class="status" role="status" aria-live="polite"></p>
+      </form>
+    </dialog>
 
     <script src="app.js"></script>
   </body>

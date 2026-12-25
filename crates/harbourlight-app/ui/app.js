@@ -1,8 +1,6 @@
 const invoke = window.__TAURI__.core.invoke;
 
 const form = document.getElementById("create-form");
-const formHeading = document.getElementById("form-heading");
-const presetField = document.getElementById("preset-field");
 const presetSelect = document.getElementById("app-preset");
 const nameInput = document.getElementById("app-name");
 const urlInput = document.getElementById("app-url");
@@ -10,9 +8,18 @@ const iconInput = document.getElementById("app-icon");
 const useFaviconInput = document.getElementById("use-favicon");
 const appThemeSelect = document.getElementById("app-theme");
 const themeSelect = document.getElementById("theme-select");
-const editHint = document.getElementById("edit-hint");
 const createBtn = document.getElementById("create-btn");
+const editDialog = document.getElementById("edit-dialog");
+const editHeading = document.getElementById("edit-heading");
+const editForm = document.getElementById("edit-form");
+const editNameInput = document.getElementById("edit-name");
+const editUrlInput = document.getElementById("edit-url");
+const editIconInput = document.getElementById("edit-icon");
+const editUseFaviconInput = document.getElementById("edit-use-favicon");
+const editThemeSelect = document.getElementById("edit-theme");
+const saveEditBtn = document.getElementById("save-edit-btn");
 const cancelEditBtn = document.getElementById("cancel-edit-btn");
+const editStatusEl = document.getElementById("edit-status");
 const statusEl = document.getElementById("form-status");
 const listEl = document.getElementById("apps-list");
 const refreshBtn = document.getElementById("refresh-btn");
@@ -35,38 +42,35 @@ let latestReleaseUrl = "";
 let latestUpgradeCommand = "";
 let editingProfileId = null;
 
-function defaultIconPlaceholder() {
-  return editingProfileId ? "Leave blank to keep current icon" : "/path/to/icon.png or .icns";
+function setEditStatus(message, isError = false) {
+  editStatusEl.textContent = message;
+  editStatusEl.className = isError ? "status error" : "status";
 }
 
-function exitEditMode() {
+function closeEditDialog() {
   editingProfileId = null;
-  form.reset();
-  formHeading.textContent = "New web app";
-  createBtn.textContent = "Create app";
-  cancelEditBtn.hidden = true;
-  editHint.hidden = true;
-  presetField.hidden = false;
-  iconInput.disabled = false;
-  iconInput.placeholder = defaultIconPlaceholder();
+  editForm.reset();
+  editIconInput.disabled = false;
+  editIconInput.placeholder = "Leave blank to keep current icon";
+  setEditStatus("");
+  if (editDialog.open) {
+    editDialog.close();
+  }
 }
 
-function enterEditMode(app) {
+function openEditDialog(app) {
   editingProfileId = app.profile_id;
-  formHeading.textContent = "Edit web app";
-  createBtn.textContent = "Save changes";
-  cancelEditBtn.hidden = false;
-  editHint.hidden = false;
-  presetField.hidden = true;
-  nameInput.value = app.name;
-  urlInput.value = app.url;
-  appThemeSelect.value = app.theme || "system";
-  iconInput.value = "";
-  useFaviconInput.checked = false;
-  iconInput.disabled = false;
-  iconInput.placeholder = defaultIconPlaceholder();
-  setStatus(`Editing ${app.name}.`);
-  nameInput.focus();
+  editHeading.textContent = `Edit “${app.name}”`;
+  editNameInput.value = app.name;
+  editUrlInput.value = app.url;
+  editThemeSelect.value = app.theme || "system";
+  editIconInput.value = "";
+  editUseFaviconInput.checked = false;
+  editIconInput.disabled = false;
+  editIconInput.placeholder = "Leave blank to keep current icon";
+  setEditStatus("");
+  editDialog.showModal();
+  editNameInput.focus();
 }
 
 let presetById = new Map();
@@ -179,7 +183,7 @@ function renderApps(apps) {
     editBtn.type = "button";
     editBtn.className = "btn ghost";
     editBtn.textContent = "Edit";
-    editBtn.addEventListener("click", () => enterEditMode(app));
+    editBtn.addEventListener("click", () => openEditDialog(app));
 
     const deleteBtn = document.createElement("button");
     deleteBtn.type = "button";
@@ -189,7 +193,7 @@ function renderApps(apps) {
       try {
         await invoke("delete_app", { profileId: app.profile_id });
         if (editingProfileId === app.profile_id) {
-          exitEditMode();
+          closeEditDialog();
         }
         setStatus(`Removed ${app.name}.`);
         await refresh();
@@ -214,47 +218,78 @@ async function refresh() {
 }
 
 cancelEditBtn.addEventListener("click", () => {
-  exitEditMode();
-  setStatus("Edit cancelled.");
+  closeEditDialog();
+});
+
+editDialog.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  closeEditDialog();
 });
 
 useFaviconInput.addEventListener("change", () => {
   iconInput.disabled = useFaviconInput.checked;
-  if (useFaviconInput.checked) {
-    iconInput.placeholder = "Fetches the site's favicon on save";
-  } else {
-    iconInput.placeholder = defaultIconPlaceholder();
-  }
+  iconInput.placeholder = useFaviconInput.checked
+    ? "Fetches the site's favicon on create"
+    : "/path/to/icon.png or .icns";
+});
+
+editUseFaviconInput.addEventListener("change", () => {
+  editIconInput.disabled = editUseFaviconInput.checked;
+  editIconInput.placeholder = editUseFaviconInput.checked
+    ? "Fetches the site's favicon on save"
+    : "Leave blank to keep current icon";
 });
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   createBtn.disabled = true;
-  cancelEditBtn.disabled = true;
-  const isEditing = Boolean(editingProfileId);
-  const verb = isEditing ? "Saving" : "Creating";
-  setStatus(
-    useFaviconInput.checked ? `Fetching favicon and ${verb.toLowerCase()} app…` : `${verb} app…`
-  );
+  setStatus(useFaviconInput.checked ? "Fetching favicon and creating app…" : "Creating app…");
   try {
     const iconPath = iconInput.value.trim();
-    const payload = {
+    const created = await invoke("create_app", {
       name: nameInput.value.trim(),
       url: urlInput.value.trim(),
       iconPath: useFaviconInput.checked ? null : iconPath || null,
       theme: appThemeSelect.value,
       useFavicon: useFaviconInput.checked,
-    };
-    const saved = isEditing
-      ? await invoke("update_app", { profileId: editingProfileId, ...payload })
-      : await invoke("create_app", payload);
-    exitEditMode();
-    setStatus(isEditing ? `Updated ${saved.name}.` : `Created ${saved.name}.`);
+    });
+    form.reset();
+    iconInput.disabled = false;
+    iconInput.placeholder = "/path/to/icon.png or .icns";
+    setStatus(`Created ${created.name}.`);
     await refresh();
   } catch (err) {
     setStatus(String(err), true);
   } finally {
     createBtn.disabled = false;
+  }
+});
+
+editForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!editingProfileId) {
+    return;
+  }
+  saveEditBtn.disabled = true;
+  cancelEditBtn.disabled = true;
+  setEditStatus(editUseFaviconInput.checked ? "Fetching favicon and saving…" : "Saving changes…");
+  try {
+    const iconPath = editIconInput.value.trim();
+    const saved = await invoke("update_app", {
+      profileId: editingProfileId,
+      name: editNameInput.value.trim(),
+      url: editUrlInput.value.trim(),
+      iconPath: editUseFaviconInput.checked ? null : iconPath || null,
+      theme: editThemeSelect.value,
+      useFavicon: editUseFaviconInput.checked,
+    });
+    closeEditDialog();
+    setStatus(`Updated ${saved.name}.`);
+    await refresh();
+  } catch (err) {
+    setEditStatus(String(err), true);
+  } finally {
+    saveEditBtn.disabled = false;
     cancelEditBtn.disabled = false;
   }
 });
@@ -411,3 +446,114 @@ copyUpgradeBtn.addEventListener("click", async () => {
     checkForUpdates(false);
   }
 })();
+
+// --- Report Issue dialog (backed by Postillion) ---
+const reportDialog = document.getElementById("report-issue-dialog");
+const reportForm = document.getElementById("report-form");
+const reportKindSelect = document.getElementById("report-kind");
+const reportSubjectInput = document.getElementById("report-subject");
+const reportDescriptionInput = document.getElementById("report-description");
+const reportDiagnosticsEl = document.getElementById("report-diagnostics");
+const reportRouteEl = document.getElementById("report-route");
+const reportSubmitBtn = document.getElementById("report-submit-btn");
+const reportCancelBtn = document.getElementById("report-cancel-btn");
+const reportStatusEl = document.getElementById("report-status");
+
+let reportSubmitting = false;
+
+function setReportStatus(message, isError = false) {
+  reportStatusEl.textContent = message;
+  reportStatusEl.className = isError ? "status error" : "status";
+}
+
+function isReportDirty() {
+  return Boolean(reportSubjectInput.value.trim() || reportDescriptionInput.value.trim());
+}
+
+function closeReportDialog(force = false) {
+  if (reportSubmitting) {
+    return;
+  }
+  if (!force && isReportDirty() && !window.confirm("Discard this report? What you entered will be lost.")) {
+    return;
+  }
+  reportForm.reset();
+  setReportStatus("");
+  if (reportDialog.open) {
+    reportDialog.close();
+  }
+}
+
+async function openReportDialog() {
+  if (reportDialog.open) {
+    return;
+  }
+  reportForm.reset();
+  setReportStatus("");
+  reportDiagnosticsEl.textContent = "Loading diagnostics…";
+  reportRouteEl.textContent = "Checking for the GitHub CLI…";
+  reportSubmitBtn.disabled = true;
+  reportDialog.showModal();
+  reportSubjectInput.focus();
+  try {
+    const ctx = await invoke("get_issue_report_context");
+    reportDiagnosticsEl.textContent = ctx.diagnostics.trim();
+    reportRouteEl.textContent = ctx.gh_ready
+      ? "Report files the issue with the GitHub CLI (gh)."
+      : "Report opens a prefilled issue in your browser.";
+    reportSubmitBtn.disabled = false;
+  } catch (err) {
+    reportDiagnosticsEl.textContent = "";
+    reportRouteEl.textContent = "Report opens a prefilled issue in your browser.";
+    setReportStatus(String(err), true);
+    reportSubmitBtn.disabled = false;
+  }
+}
+
+reportCancelBtn.addEventListener("click", () => closeReportDialog(false));
+reportDialog.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  closeReportDialog(false);
+});
+
+reportForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (reportSubmitting) {
+    return;
+  }
+  reportSubmitting = true;
+  reportSubmitBtn.disabled = true;
+  reportCancelBtn.disabled = true;
+  reportSubmitBtn.textContent = "Reporting…";
+  setReportStatus("Submitting report…");
+  try {
+    const res = await invoke("submit_issue_report", {
+      title: reportSubjectInput.value.trim(),
+      description: reportDescriptionInput.value.trim(),
+      kind: reportKindSelect.value,
+    });
+    if (res.status === "filed" || res.status === "browser_ready") {
+      reportSubmitting = false;
+      closeReportDialog(true);
+      setStatus(res.message);
+      if (res.url) {
+        await invoke("open_issue_url", { url: res.url }).catch(() => {});
+      }
+    } else {
+      setReportStatus(res.message, true);
+    }
+  } catch (err) {
+    setReportStatus(String(err), true);
+  } finally {
+    reportSubmitting = false;
+    reportSubmitBtn.disabled = false;
+    reportCancelBtn.disabled = false;
+    reportSubmitBtn.textContent = "Report";
+  }
+});
+
+if (window.__TAURI__?.event?.listen) {
+  window.__TAURI__.event.listen("open-report-issue", () => {
+    openReportDialog();
+  });
+}

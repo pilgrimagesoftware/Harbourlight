@@ -1,3 +1,21 @@
+## [0.8.0] - 2026-12-25
+
+### 🚀 Features
+
+- *(app)* Add Help -> Report Issue dialog backed by Postillion (#63)
+
+### 🐛 Bug Fixes
+
+- *(app)* Use dedicated edit dialog and enlarge window (#62, #64)
+
+### 📚 Documentation
+
+- *(specs)* Document dedicated edit dialog and window sizing (#62, #64)
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* Merge master into develop after v0.7.0
+- Accept ADR-0015 and archive postillion-issue-reporting
 ## [0.7.0] - 2026-12-24
 
 ### 🚀 Features
