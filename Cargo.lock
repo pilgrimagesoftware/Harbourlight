@@ -2379,7 +2379,7 @@ dependencies = [
 [[package]]
 name = "postillion"
 version = "0.3.1"
-source = "git+https://github.com/pilgrimagesoftware/Postillion.git?rev=40ca7dbea97dfc4f9cc88f80ed2219dfc1755e65#40ca7dbea97dfc4f9cc88f80ed2219dfc1755e65"
+source = "git+https://github.com/pilgrimagesoftware/Postillion.git?rev=f6de35258a2fc4a27d855ec8891d2ed10050d73b#f6de35258a2fc4a27d855ec8891d2ed10050d73b"
 dependencies = [
  "libc",
  "percent-encoding",
