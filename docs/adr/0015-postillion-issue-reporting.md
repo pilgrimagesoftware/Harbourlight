@@ -1,7 +1,7 @@
 ---
 id: ADR-0015
 title: In-app issue reporting via headless Postillion and Help menu
-status: proposed
+status: accepted
 date: 2026-12-24
 tags: [desktop-app, postillion, support, security]
 ---
