@@ -103,8 +103,9 @@ creating the app.
 
 ## Editing existing apps
 
-In `Harbourlight.app`, click **Edit** on any app card to change its name, URL,
-colour scheme, or icon:
+In `Harbourlight.app`, click **Edit** on any app card to open the edit dialog
+and change its name, URL, colour scheme, or icon (the **New web app** sidebar
+and its preset dropdown are always dedicated to creating new apps):
 
 - Your existing `profile_id` and `bundle_id` are kept intact, so cookies,
   `localStorage`, and signed-in sessions are preserved.
@@ -113,7 +114,8 @@ colour scheme, or icon:
 - Renaming an app creates the new bundle first, removes the previous bundle
   only after generation succeeds, and refuses to overwrite a different app
   already using the target name.
-- Click **Cancel** at any time to return to **New web app**.
+- Click **Cancel** or press **Escape** at any time to close the dialog without
+  changes.
 
 ## Build from source
 
