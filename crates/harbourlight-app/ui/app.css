@@ -426,7 +426,8 @@ select:focus {
   flex: 1;
 }
 
-.edit-dialog {
+.edit-dialog,
+.report-dialog {
   width: min(440px, calc(100vw - 32px));
   padding: 20px;
   background: var(--surface);
@@ -436,16 +437,51 @@ select:focus {
   box-shadow: 0 20px 48px rgba(9, 19, 29, 0.35);
 }
 
-.edit-dialog::backdrop {
+.report-dialog {
+  width: min(500px, calc(100vw - 32px));
+}
+
+.edit-dialog::backdrop,
+.report-dialog::backdrop {
   background: rgba(9, 19, 29, 0.55);
 }
 
-.edit-dialog h2 {
+.edit-dialog h2,
+.report-dialog h2 {
   margin: 0 0 14px;
   font-size: 16px;
   font-weight: 600;
 }
 
+.report-dialog textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font-size: 13px;
+  font-family: inherit;
+  color: var(--text);
+  background: var(--input-bg);
+  resize: vertical;
+}
+
+.report-dialog textarea:focus {
+  outline: 2px solid var(--amber);
+  outline-offset: 1px;
+  border-color: var(--navy-soft);
+}
+
+.report-diagnostics {
+  margin: 0;
+  padding: 8px 10px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre-wrap;
+  user-select: text;
+}
 @media (max-width: 720px) {
   .layout {
     grid-template-columns: 1fr;

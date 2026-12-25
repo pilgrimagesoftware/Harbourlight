@@ -1252,6 +1252,7 @@ version = "0.7.0"
 dependencies = [
  "harbourlight-config",
  "harbourlight-gen",
+ "postillion",
  "reqwest",
  "serde",
  "serde_json",
@@ -2373,6 +2374,17 @@ dependencies = [
  "fdeflate",
  "flate2",
  "miniz_oxide 0.8.9",
+]
+
+[[package]]
+name = "postillion"
+version = "0.3.1"
+source = "git+https://github.com/pilgrimagesoftware/Postillion.git?rev=40ca7dbea97dfc4f9cc88f80ed2219dfc1755e65#40ca7dbea97dfc4f9cc88f80ed2219dfc1755e65"
+dependencies = [
+ "libc",
+ "percent-encoding",
+ "regex",
+ "tempfile",
 ]
 
 [[package]]

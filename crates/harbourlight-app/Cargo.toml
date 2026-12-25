@@ -12,6 +12,7 @@ tauri-build = "2"
 [dependencies]
 harbourlight-config = { path = "../harbourlight-config" }
 harbourlight-gen = { path = "../harbourlight-gen" }
+postillion = { git = "https://github.com/pilgrimagesoftware/Postillion.git", rev = "40ca7dbea97dfc4f9cc88f80ed2219dfc1755e65", default-features = false }
 reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "native-tls"] }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.157"

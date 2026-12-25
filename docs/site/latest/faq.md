@@ -65,3 +65,11 @@ default:
   not currently implemented.
 - **Linux (WebKitGTK 4.1):** 1Password does not support WebKitGTK-based
   browsers. Use the 1Password desktop app or the `op` CLI.
+
+## How do I report a bug or request a feature?
+
+Open **Help → Report Issue…** in `Harbourlight.app`. Harbourlight uses
+[Postillion](https://github.com/pilgrimagesoftware/Postillion) to scrub
+diagnostics (version, OS/architecture, and install method) and either file the
+issue directly through the GitHub CLI (`gh`) when signed in or open a
+prefilled issue page in your browser.
