@@ -384,6 +384,7 @@ select:focus {
   border-radius: 8px;
   padding: 12px 14px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -391,6 +392,7 @@ select:focus {
 }
 
 .app-meta {
+  flex: 1 1 160px;
   min-width: 0;
 }
 
@@ -540,5 +542,17 @@ select:focus {
 }
 
 .app-select {
-  margin-right: 10px;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+}
+
+.update-status {
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+
+.update-status:empty {
+  display: none;
 }
