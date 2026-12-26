@@ -18,14 +18,15 @@ use crate::issue_report::{
 };
 use crate::lock::RegistryLock;
 use crate::outdated::{
-    RebuildContext, RebuildOutcome, file_sha256, planned_app_path, rebuild_entry,
+    RebuildContext, RebuildOutcome, cached_shell_sha256, current_shell_hash, planned_app_path,
+    rebuild_entry, resolve_shell_binary,
 };
 use crate::presets::{self, AppPreset};
 use crate::registry::{
     AppEntry, AppSummary, RegistryError, UpdateFrequency, UpdatePreferences, default_apps_dir,
     ensure_bundle_missing, existing_bundle_icon, generated_app_executable, load_registry,
-    load_settings, locate_shell_binary, plan_recreate_output_dir, registry_path, save_registry,
-    save_settings, settings_path,
+    load_settings, plan_recreate_output_dir, registry_path, save_registry, save_settings,
+    settings_path,
 };
 use crate::updates::{
     UpdateStatus, check_for_updates_default, current_epoch_secs, is_check_due,
@@ -168,17 +169,6 @@ fn resolve_default_apps_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(default_apps_dir(&data_dir, home_dir.as_deref()))
 }
 
-fn resolve_shell_binary() -> Result<PathBuf, String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let exe_dir = exe.parent()
-                     .ok_or("launcher executable has no parent directory")?;
-    locate_shell_binary(exe_dir).map_err(|e| e.to_string())
-}
-
-fn current_shell_hash() -> Option<String> {
-    file_sha256(&resolve_shell_binary().ok()?).ok()
-}
-
 #[tauri::command]
 pub fn default_output_dir(app: AppHandle) -> Result<String, String> {
     Ok(resolve_default_apps_dir(&app)?.to_string_lossy()
@@ -191,13 +181,18 @@ pub fn list_presets() -> Vec<AppPreset> {
 }
 
 #[tauri::command]
-pub fn list_apps(app: AppHandle) -> Result<Vec<AppSummary>, String> {
+pub async fn list_apps(app: AppHandle) -> Result<Vec<AppSummary>, String> {
     let path = resolve_registry_path(&app)?;
-    let entries = load_registry(&path).map_err(|e| e.to_string())?;
-    let shell_hash = current_shell_hash();
-    Ok(entries.into_iter()
-              .map(|entry| entry.into_summary_with(shell_hash.as_deref()))
-              .collect())
+    // Hashing the bundled shell can read tens of MB; keep it off the main
+    // thread.
+    tauri::async_runtime::spawn_blocking(move || {
+        let entries = load_registry(&path).map_err(|e| e.to_string())?;
+        let shell_hash = current_shell_hash();
+        Ok(entries.into_iter()
+                  .map(|entry| entry.into_summary_with(shell_hash.as_deref()))
+                  .collect())
+    }).await
+      .map_err(|e| e.to_string())?
 }
 
 async fn resolve_icon(parsed_url: &Url, icon_path: Option<String>, use_favicon: bool,
@@ -452,7 +447,7 @@ pub async fn rebuild_outdated_apps(app: AppHandle, profile_ids: Vec<String>)
     let shell_bin = resolve_shell_binary()?;
     let apps_root = resolve_default_apps_dir(&app)?;
     let shell_hash =
-        file_sha256(&shell_bin).map_err(|e| format!("Cannot read bundled shell: {e}"))?;
+        cached_shell_sha256(&shell_bin).map_err(|e| format!("Cannot read bundled shell: {e}"))?;
     // Held through load, every rebuild, and save; entries are read under the
     // lock, so a concurrent delete cannot leave an entry that is rebuilt
     // after its removal.

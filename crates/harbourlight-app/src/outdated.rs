@@ -5,6 +5,9 @@ use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::SystemTime;
 
 use harbourlight_config::{AppConfig, CONFIG_FILE_NAME};
 use harbourlight_gen::{GenOptions, TargetPlatform, generate_app, sanitize_app_file_name};
@@ -13,7 +16,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::favicon::{FaviconFile, default_app_icon};
-use crate::registry::{AppEntry, existing_bundle_icon};
+use crate::registry::{AppEntry, existing_bundle_icon, locate_shell_binary};
 
 /// Per-app result of a batch rebuild.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -40,6 +43,66 @@ pub fn file_sha256(path: &Path) -> io::Result<String> {
         let _ = write!(&mut hex, "{byte:02x}");
     }
     Ok(hex)
+}
+
+/// Memoizes one file's SHA-256, keyed on `(path, mtime, len)` so an in-place
+/// update of the file invalidates the entry without re-hashing on every call.
+#[derive(Default)]
+pub struct HashCache {
+    entry:    Mutex<Option<(PathBuf, SystemTime, u64, String)>>,
+    /// Number of times a file was actually hashed.
+    computed: AtomicUsize,
+}
+
+impl HashCache {
+    pub const fn new() -> Self {
+        Self { entry:    Mutex::new(None),
+               computed: AtomicUsize::new(0), }
+    }
+
+    /// Times the file was hashed rather than served from the cache.
+    pub fn computations(&self) -> usize {
+        self.computed.load(Ordering::Relaxed)
+    }
+
+    /// Cached [`file_sha256`]. The lock is held while hashing so concurrent
+    /// callers wait for one hash instead of each computing their own.
+    pub fn sha256(&self, path: &Path) -> io::Result<String> {
+        let meta = fs::metadata(path)?;
+        let (mtime, len) = (meta.modified()?, meta.len());
+        let mut slot = self.entry.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((p, m, l, hash)) = slot.as_ref()
+           && p == path
+           && *m == mtime
+           && *l == len
+        {
+            return Ok(hash.clone());
+        }
+        let hash = file_sha256(path)?;
+        self.computed.fetch_add(1, Ordering::Relaxed);
+        *slot = Some((path.to_path_buf(), mtime, len, hash.clone()));
+        Ok(hash)
+    }
+}
+
+static SHELL_HASH: HashCache = HashCache::new();
+
+/// Hash of the bundled shell at `path`, cached across calls.
+pub fn cached_shell_sha256(path: &Path) -> io::Result<String> {
+    SHELL_HASH.sha256(path)
+}
+
+/// Path of the `harbourlight-shell` binary bundled next to the launcher.
+pub fn resolve_shell_binary() -> Result<PathBuf, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe_dir = exe.parent()
+                     .ok_or("launcher executable has no parent directory")?;
+    locate_shell_binary(exe_dir).map_err(|e| e.to_string())
+}
+
+/// Cached hash of the bundled shell, or `None` when it cannot be read.
+pub fn current_shell_hash() -> Option<String> {
+    cached_shell_sha256(&resolve_shell_binary().ok()?).ok()
 }
 
 /// An app is outdated when its bundle exists and was not built from the

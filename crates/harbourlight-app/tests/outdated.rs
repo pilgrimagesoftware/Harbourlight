@@ -258,3 +258,33 @@ fn rebuild_refuses_case_only_duplicate_path() {
     assert!(rebuild_entry(&entry, &ctx(&shell, &apps, &reg)).unwrap_err()
                                                             .contains("shares the bundle path"));
 }
+
+#[test]
+fn hash_cache_reuses_result_until_mtime_or_len_changes() {
+    use std::time::{Duration, SystemTime};
+
+    use harbourlight_app::outdated::HashCache;
+
+    let dir = scratch("hashcache");
+    let file = dir.join("shell");
+    fs::write(&file, b"one").unwrap();
+    let cache = HashCache::new();
+
+    let first = cache.sha256(&file).unwrap();
+    assert_eq!(cache.sha256(&file).unwrap(), first);
+    assert_eq!(cache.computations(), 1);
+
+    // Same length, newer mtime.
+    fs::write(&file, b"two").unwrap();
+    let f = fs::File::options().write(true).open(&file).unwrap();
+    f.set_modified(SystemTime::now() + Duration::from_secs(10))
+     .unwrap();
+    let second = cache.sha256(&file).unwrap();
+    assert_ne!(second, first);
+    assert_eq!(cache.computations(), 2);
+
+    // Different length.
+    fs::write(&file, b"three").unwrap();
+    assert_ne!(cache.sha256(&file).unwrap(), second);
+    assert_eq!(cache.computations(), 3);
+}
