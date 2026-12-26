@@ -61,6 +61,9 @@ fn rebuild_preserves_metadata_and_icon_and_records_hash() {
     let icon = dir.join(if cfg!(target_os = "macos") {
                             "i.icns"
                         }
+                        else if cfg!(target_os = "windows") {
+                            "i.ico"
+                        }
                         else {
                             "i.png"
                         });
