@@ -650,7 +650,11 @@ reportForm.addEventListener("submit", async (event) => {
 });
 
 if (window.__TAURI__?.event?.listen) {
-  window.__TAURI__.event.listen("open-report-issue", () => {
-    openReportDialog();
-  });
+  window.__TAURI__.event
+    .listen("open-report-issue", () => {
+      openReportDialog();
+    })
+    .catch((err) => {
+      console.error("Failed to listen for open-report-issue event:", err);
+    });
 }

@@ -59,6 +59,8 @@ pub fn render_info_plist(name: &str, bundle_id: &str, has_icon: bool) -> String 
   <string>{escaped_name}</string>
   <key>CFBundleIdentifier</key>
   <string>{escaped_id}</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
   <key>CFBundleExecutable</key>
   <string>{SHELL_EXECUTABLE_NAME}</string>
 {icon_entry}  <key>CFBundlePackageType</key>
@@ -67,6 +69,8 @@ pub fn render_info_plist(name: &str, bundle_id: &str, has_icon: bool) -> String 
   <string>{DEFAULT_BUNDLE_VERSION}</string>
   <key>CFBundleVersion</key>
   <string>{DEFAULT_BUNDLE_VERSION}</string>
+  <key>CSResourcesFileMapped</key>
+  <true/>
   <key>LSMinimumSystemVersion</key>
   <string>{MIN_MACOS_VERSION}</string>
   <key>NSHighResolutionCapable</key>
@@ -149,6 +153,15 @@ fn adhoc_sign(_app_path: &Path) -> Result<(), GenError> {
     Err(GenError::SigningUnsupported)
 }
 
+#[cfg(target_os = "macos")]
+fn register_with_launch_services(app_path: &Path) {
+    const LSREGISTER: &str = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
+    let _ = Command::new(LSREGISTER).args(["-f"]).arg(app_path).output();
+}
+
+#[cfg(not(target_os = "macos"))]
+fn register_with_launch_services(_app_path: &Path) {}
+
 /// Build a standalone macOS `.app` bundle and return its path.
 pub fn generate_macos_bundle(opts: &GenOptions) -> Result<PathBuf, GenError> {
     let app = prepare_app(opts, ".app")?;
@@ -185,5 +198,9 @@ pub fn generate_macos_bundle(opts: &GenOptions) -> Result<PathBuf, GenError> {
         adhoc_sign(&app.staging_path)?;
     }
 
-    finalize_staging(cleanup, &app.staging_path, &app.final_path)
+    let final_path = finalize_staging(cleanup, &app.staging_path, &app.final_path)?;
+    if opts.sign {
+        register_with_launch_services(&final_path);
+    }
+    Ok(final_path)
 }

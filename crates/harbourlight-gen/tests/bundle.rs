@@ -83,6 +83,9 @@ fn generates_expected_bundle_layout_and_escaped_plist() {
     let plist = fs::read_to_string(app.join("Contents/Info.plist")).unwrap();
     assert!(plist.contains("<string>Mail &amp; Calendar</string>"));
     assert!(plist.contains("<string>app.harbourlight.generated.mail-calendar</string>"));
+    assert!(plist.contains("<key>CFBundleInfoDictionaryVersion</key>"));
+    assert!(plist.contains("<string>6.0</string>"));
+    assert!(plist.contains("<key>CSResourcesFileMapped</key>"));
     assert!(plist.contains("<string>14.0</string>"));
     assert!(!plist.contains("CFBundleIconFile"));
 
