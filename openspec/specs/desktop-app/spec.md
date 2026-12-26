@@ -33,14 +33,54 @@ executable (Linux, Windows, and development builds).
 - **THEN** `locate_shell_binary` returns `RegistryError::ShellNotFound`
 
 ### Requirement: Safe launch and deletion by profile ID
-`launch_app` and `delete_app` SHALL accept only a `profile_id` present in
-`apps.json` and SHALL return an error for unknown IDs without executing or
-removing arbitrary filesystem paths.
+`launch_app`, `recreate_app`, and `delete_app` SHALL accept only a `profile_id`
+present in `apps.json` and SHALL return an error for unknown IDs without
+executing, creating, or removing arbitrary filesystem paths.
 
 #### Scenario: Unknown profile ID
-- **WHEN** `launch_app` or `delete_app` is called with an ID not in `apps.json`
+- **WHEN** `launch_app`, `recreate_app`, or `delete_app` is called with an ID
+  not in `apps.json`
 - **THEN** it returns an error without touching the filesystem or spawning a
   process
+
+### Requirement: Confirmed app removal
+Clicking **Remove** on an app card in `harbourlight-app` SHALL open a
+confirmation modal dialog identifying the target app (and its path on disk when
+present) with **Cancel** focused by default. `delete_app` SHALL be invoked
+only after the user explicitly confirms; clicking **Cancel** or pressing
+**Escape** SHALL close the dialog without deleting the bundle or mutating
+`apps.json`.
+
+#### Scenario: User cancels removal
+- **WHEN** a user clicks **Remove** and then clicks **Cancel** or presses
+  **Escape**
+- **THEN** the dialog closes, `delete_app` is not called, and the app entry and
+  bundle remain intact
+
+#### Scenario: User confirms removal
+- **WHEN** a user clicks **Remove** and then confirms inside the dialog
+- **THEN** `delete_app` removes the registry entry and deletes the bundle on
+  disk (if still present), leaving profile session storage untouched
+
+### Requirement: Missing bundle recreation
+When an entry in `apps.json` has `exists: false`, its app card SHALL display a
+**Recreate** action that invokes `recreate_app`. `recreate_app` SHALL refuse to
+overwrite an existing bundle or folder (`overwrite: false`), reuse the original
+parent directory (falling back to the default apps directory when none exists),
+preserve `profile_id`, `bundle_id`, `name`, `url`, and `theme`, and update
+`apps.json` only if the regenerated path differs.
+
+#### Scenario: Recreate deleted bundle
+- **WHEN** a registered app's bundle is missing on disk and the user clicks
+  **Recreate**
+- **THEN** `recreate_app` regenerates the bundle with the original identity and
+  settings and returns `exists: true`
+
+#### Scenario: Refuse to overwrite existing bundle
+- **WHEN** `recreate_app` is called for an entry whose bundle path already
+  exists on disk
+- **THEN** it returns `RegistryError::AlreadyExists` without modifying the
+  existing bundle or `apps.json`
 
 ### Requirement: macOS app and DMG packaging
 `crates/harbourlight-app/Cargo.toml` SHALL define `[package.metadata.packager]`

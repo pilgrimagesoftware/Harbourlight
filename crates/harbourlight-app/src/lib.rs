@@ -72,6 +72,7 @@ pub fn run() {
                                                                       commands::list_apps,
                                                                       commands::create_app,
                                                                       commands::update_app,
+                                                                      commands::recreate_app,
                                                                       commands::launch_app,
                                                                       commands::delete_app,])
                              .run(tauri::generate_context!())

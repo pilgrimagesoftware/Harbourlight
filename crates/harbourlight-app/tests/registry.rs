@@ -2,9 +2,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use harbourlight_app::registry::{
-    AppEntry, AppSettings, RegistryError, default_apps_dir, existing_bundle_icon,
-    generated_app_executable, load_registry, load_settings, locate_shell_binary, registry_path,
-    save_registry, save_settings, settings_path,
+    AppEntry, AppSettings, RegistryError, default_apps_dir, ensure_bundle_missing,
+    existing_bundle_icon, generated_app_executable, load_registry, load_settings,
+    locate_shell_binary, plan_recreate_output_dir, registry_path, save_registry, save_settings,
+    settings_path,
 };
 use harbourlight_config::Theme;
 use url::Url;
@@ -156,6 +157,26 @@ fn locates_existing_bundle_icon_per_platform() {
     fs::create_dir_all(expected.parent().unwrap()).unwrap();
     fs::write(&expected, b"icon").unwrap();
     assert_eq!(existing_bundle_icon(&dir), Some(expected));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn recreate_helpers_refuse_existing_bundles_and_choose_output_dir() {
+    let dir = scratch("recreate");
+    let missing = dir.join("Mail.app");
+    assert!(ensure_bundle_missing(&missing).is_ok());
+
+    let fallback = Path::new("/fallback/apps");
+    assert_eq!(plan_recreate_output_dir(&missing, fallback), dir);
+    assert_eq!(plan_recreate_output_dir(Path::new("Mail.app"), fallback),
+               fallback);
+    assert_eq!(plan_recreate_output_dir(Path::new("/"), fallback), fallback);
+
+    fs::create_dir_all(&missing).unwrap();
+    let err = ensure_bundle_missing(&missing).unwrap_err();
+    assert!(matches!(err, RegistryError::AlreadyExists(ref p) if p == &missing));
+    assert!(err.to_string().contains("already exists"));
 
     let _ = fs::remove_dir_all(&dir);
 }

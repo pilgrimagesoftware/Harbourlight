@@ -117,6 +117,23 @@ and its preset dropdown are always dedicated to creating new apps):
 - Click **Cancel** or press **Escape** at any time to close the dialog without
   changes.
 
+## Missing bundles and removing apps
+
+- **Recreate a missing bundle:** if an app bundle or folder is deleted or moved
+  outside Harbourlight, its card shows **Bundle not found on disk** with a
+  **Recreate** button in place of **Launch**. Clicking **Recreate** regenerates
+  the app in its original parent folder (falling back to the default apps
+  folder if needed) with the same `profile_id`, `bundle_id`, name, URL, and
+  colour scheme, so saved logins and session data are preserved. Because the
+  previous bundle is missing, it starts with Harbourlight's default icon; use
+  **Edit** afterwards if you want to set a custom icon or fetch the site's
+  favicon.
+- **Confirm removal:** clicking **Remove** opens a confirmation dialog showing
+  the app name (and its path on disk when present) before removing the entry
+  from `apps.json` and deleting the bundle. Saved logins in the app's profile
+  directory are not deleted. **Cancel** is focused by default, and pressing
+  **Escape** cancels without making changes.
+
 ## Build from source
 
 ### Prerequisites
