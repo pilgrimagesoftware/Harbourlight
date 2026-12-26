@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use harbourlight_app::outdated::{file_sha256, is_outdated, rebuild_entry};
+use harbourlight_app::outdated::{RebuildContext, file_sha256, is_outdated, rebuild_entry};
 use harbourlight_app::registry::{AppEntry, existing_bundle_icon};
 use harbourlight_config::Theme;
 use url::Url;
@@ -11,6 +11,50 @@ fn scratch(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("hl-outdated-{tag}-{}", Uuid::new_v4()));
     fs::create_dir_all(&dir).unwrap();
     dir
+}
+
+fn ctx<'a>(shell: &'a std::path::Path, root: &'a std::path::Path, registry: &'a [AppEntry])
+           -> RebuildContext<'a> {
+    RebuildContext { shell_bin: shell,
+                     shell_sha256: "newhash",
+                     sign: false,
+                     apps_root: root,
+                     registry }
+}
+
+fn entry_at(app_path: PathBuf, name: &str) -> AppEntry {
+    AppEntry { profile_id: Uuid::new_v4(),
+               name: name.to_owned(),
+               url: Url::parse("https://mail.example.com/").unwrap(),
+               bundle_id: "app.harbourlight.generated.mail".to_owned(),
+               app_path,
+               theme: Theme::System,
+               shell_sha256: None }
+}
+
+fn marker(app_path: &std::path::Path) -> PathBuf {
+    if cfg!(target_os = "macos") {
+        app_path.join("Contents/Resources/harbourlight.json")
+    }
+    else {
+        app_path.join("harbourlight.json")
+    }
+}
+
+/// Fake bundle directory named after `name` with a config marker for `entry`.
+fn fake_bundle(apps: &std::path::Path, name: &str, profile_id: Uuid) -> AppEntry {
+    let path = apps.join(if cfg!(target_os = "macos") {
+                             format!("{name}.app")
+                         }
+                         else {
+                             name.to_owned()
+                         });
+    let mut entry = entry_at(path.clone(), name);
+    entry.profile_id = profile_id;
+    fs::create_dir_all(marker(&path).parent().unwrap()).unwrap();
+    fs::write(marker(&path),
+              format!(r#"{{"name":"{name}","url":"https://mail.example.com/","profile_id":"{profile_id}"}}"#)).unwrap();
+    entry
 }
 
 #[test]
@@ -82,7 +126,9 @@ fn rebuild_preserves_metadata_and_icon_and_records_hash() {
     harbourlight_gen::generate_app(&opts, harbourlight_gen::TargetPlatform::host()).unwrap();
     let icon_before = fs::read(existing_bundle_icon(&app_path).unwrap()).unwrap();
 
-    let rebuilt = rebuild_entry(&entry, &shell, "newhash", false).unwrap();
+    let apps_root = app_path.parent().unwrap();
+    let rebuilt = rebuild_entry(&entry,
+                                &ctx(&shell, apps_root, std::slice::from_ref(&entry))).unwrap();
 
     assert_eq!(rebuilt.shell_sha256.as_deref(), Some("newhash"));
     assert_eq!((rebuilt.profile_id, &rebuilt.bundle_id, &rebuilt.url, rebuilt.theme),
@@ -106,8 +152,9 @@ fn rebuild_reports_missing_bundle() {
                            app_path:     dir.join("Gone.app"),
                            theme:        Theme::System,
                            shell_sha256: None, };
-    assert!(rebuild_entry(&entry, &shell, "h", false).unwrap_err()
-                                                     .contains("no longer exists"));
+    let reg = [entry.clone()];
+    assert!(rebuild_entry(&entry, &ctx(&shell, &dir, &reg)).unwrap_err()
+                                                           .contains("no longer exists"));
 }
 
 #[test]
@@ -124,7 +171,90 @@ fn rebuild_refuses_bundle_whose_path_does_not_match_its_name() {
                            app_path:     other.clone(),
                            theme:        Theme::System,
                            shell_sha256: None, };
-    assert!(rebuild_entry(&entry, &shell, "h", false).unwrap_err()
-                                                     .contains("does not match"));
+    let reg = [entry.clone()];
+    assert!(rebuild_entry(&entry, &ctx(&shell, &dir, &reg)).unwrap_err()
+                                                           .contains("does not match"));
     assert!(other.exists());
+}
+
+fn guard_setup(tag: &str) -> (PathBuf, PathBuf, PathBuf) {
+    let dir = scratch(tag);
+    let shell = dir.join("shell");
+    fs::write(&shell, b"x").unwrap();
+    let apps = dir.join("apps");
+    fs::create_dir_all(&apps).unwrap();
+    (dir, shell, apps)
+}
+
+#[cfg(unix)]
+#[test]
+fn rebuild_refuses_symlinked_bundle() {
+    let (dir, shell, apps) = guard_setup("symlink");
+    let real = fake_bundle(&dir, "Real", Uuid::new_v4());
+    let mut entry = entry_at(apps.join(if cfg!(target_os = "macos") {
+                                           "Mail.app"
+                                       }
+                                       else {
+                                           "Mail"
+                                       }),
+                             "Mail");
+    std::os::unix::fs::symlink(&real.app_path, &entry.app_path).unwrap();
+    entry.profile_id = real.profile_id;
+    let reg = [entry.clone()];
+    assert!(rebuild_entry(&entry, &ctx(&shell, &apps, &reg)).unwrap_err()
+                                                            .contains("symbolic link"));
+    assert!(real.app_path.exists());
+}
+
+#[test]
+fn rebuild_refuses_bundle_outside_apps_root() {
+    let (dir, shell, apps) = guard_setup("outside");
+    let elsewhere = dir.join("elsewhere");
+    fs::create_dir_all(&elsewhere).unwrap();
+    let entry = fake_bundle(&elsewhere, "Mail", Uuid::new_v4());
+    let reg = [entry.clone()];
+    assert!(rebuild_entry(&entry, &ctx(&shell, &apps, &reg)).unwrap_err()
+                                                            .contains("outside the apps folder"));
+}
+
+#[test]
+fn rebuild_refuses_bundle_without_config_marker() {
+    let (_dir, shell, apps) = guard_setup("nomarker");
+    let entry = fake_bundle(&apps, "Mail", Uuid::new_v4());
+    fs::remove_file(marker(&entry.app_path)).unwrap();
+    let reg = [entry.clone()];
+    assert!(rebuild_entry(&entry, &ctx(&shell, &apps, &reg)).unwrap_err()
+                                                            .contains("not a Harbourlight app bundle"));
+}
+
+#[test]
+fn rebuild_refuses_bundle_with_mismatched_profile_id() {
+    let (_dir, shell, apps) = guard_setup("badmarker");
+    let mut entry = fake_bundle(&apps, "Mail", Uuid::new_v4());
+    entry.profile_id = Uuid::new_v4();
+    let reg = [entry.clone()];
+    assert!(rebuild_entry(&entry, &ctx(&shell, &apps, &reg)).unwrap_err()
+                                                            .contains("not a Harbourlight app bundle"));
+}
+
+#[test]
+fn rebuild_refuses_path_shared_with_another_entry() {
+    let (_dir, shell, apps) = guard_setup("collide");
+    let entry = fake_bundle(&apps, "Mail", Uuid::new_v4());
+    let mut other = entry_at(entry.app_path.clone(), "Mail");
+    other.profile_id = Uuid::new_v4();
+    let reg = [entry.clone(), other];
+    assert!(rebuild_entry(&entry, &ctx(&shell, &apps, &reg)).unwrap_err()
+                                                            .contains("shares the bundle path"));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn rebuild_refuses_case_only_duplicate_path() {
+    let (_dir, shell, apps) = guard_setup("casedup");
+    let entry = fake_bundle(&apps, "Mail", Uuid::new_v4());
+    let other = entry_at(apps.join("MAIL.app"), "MAIL");
+    let reg = [entry.clone(), other];
+    assert!(rebuild_entry(&entry, &ctx(&shell, &apps, &reg)).unwrap_err()
+                                                            .contains("shares the bundle path"));
 }

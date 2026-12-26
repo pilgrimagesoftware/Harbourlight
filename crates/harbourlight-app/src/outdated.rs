@@ -2,10 +2,11 @@
 //! the launcher's bundled `harbourlight-shell`.
 
 use std::fmt::Write as _;
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
+use harbourlight_config::{AppConfig, CONFIG_FILE_NAME};
 use harbourlight_gen::{GenOptions, TargetPlatform, generate_app, sanitize_app_file_name};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -59,13 +60,44 @@ pub fn planned_app_path(output_dir: &Path, name: &str) -> PathBuf {
     }
 }
 
-/// Regenerate `entry`'s bundle in place from `shell_bin`, keeping its profile,
-/// bundle identifier, URL, theme, location and icon. Returns the entry with
-/// the new shell hash recorded.
-pub fn rebuild_entry(entry: &AppEntry, shell_bin: &Path, shell_sha256: &str, sign: bool)
-                     -> Result<AppEntry, String> {
-    if !entry.app_path.exists() {
-        return Err(format!("App no longer exists at {}", entry.app_path.display()));
+/// Inputs shared by every rebuild in a batch.
+pub struct RebuildContext<'a> {
+    pub shell_bin:    &'a Path,
+    pub shell_sha256: &'a str,
+    pub sign:         bool,
+    /// Directory generated apps must live under.
+    pub apps_root:    &'a Path,
+    /// Full registry, used to detect bundle paths claimed by another entry.
+    pub registry:     &'a [AppEntry],
+}
+
+fn config_marker_path(app_path: &Path) -> PathBuf {
+    if cfg!(target_os = "macos") {
+        app_path.join("Contents/Resources").join(CONFIG_FILE_NAME)
+    }
+    else {
+        app_path.join(CONFIG_FILE_NAME)
+    }
+}
+
+fn same_path(a: &Path, b: &Path) -> bool {
+    if cfg!(target_os = "macos") {
+        a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+    }
+    else {
+        a == b
+    }
+}
+
+/// Checks that must pass before `entry.app_path` may be overwritten.
+fn verify_rebuild_target(entry: &AppEntry, ctx: &RebuildContext<'_>) -> Result<PathBuf, String> {
+    let meta = fs::symlink_metadata(&entry.app_path).map_err(|_| {
+                                                        format!("App no longer exists at {}",
+                                                                entry.app_path.display())
+                                                    })?;
+    if meta.file_type().is_symlink() {
+        return Err(format!("Bundle path {} is a symbolic link; refusing to overwrite it",
+                           entry.app_path.display()));
     }
     let output_dir = entry.app_path
                           .parent()
@@ -76,10 +108,43 @@ pub fn rebuild_entry(entry: &AppEntry, shell_bin: &Path, shell_sha256: &str, sig
         return Err(format!("Bundle path {} does not match the app name; edit the app to fix it",
                            entry.app_path.display()));
     }
+    let parent =
+        fs::canonicalize(&output_dir).map_err(|e| format!("Cannot resolve app folder: {e}"))?;
+    let root =
+        fs::canonicalize(ctx.apps_root).map_err(|e| format!("Cannot resolve apps folder: {e}"))?;
+    if !parent.starts_with(&root) {
+        return Err(format!("Bundle path {} is outside the apps folder {}",
+                           entry.app_path.display(),
+                           ctx.apps_root.display()));
+    }
+    let marker = config_marker_path(&entry.app_path);
+    let config = fs::read_to_string(&marker).ok()
+                                            .and_then(|json| AppConfig::from_json(&json).ok());
+    if config.is_none_or(|config| config.profile_id != entry.profile_id) {
+        return Err(format!("{} is not a Harbourlight app bundle for this entry",
+                           entry.app_path.display()));
+    }
+    if ctx.registry
+          .iter()
+          .any(|other| {
+              other.profile_id != entry.profile_id && same_path(&other.app_path, &entry.app_path)
+          })
+    {
+        return Err(format!("Another app shares the bundle path {}",
+                           entry.app_path.display()));
+    }
+    Ok(output_dir)
+}
+
+/// Regenerate `entry`'s bundle in place from the context's shell, keeping its
+/// profile, bundle identifier, URL, theme, location and icon. Returns the
+/// entry with the new shell hash recorded.
+pub fn rebuild_entry(entry: &AppEntry, ctx: &RebuildContext<'_>) -> Result<AppEntry, String> {
+    let output_dir = verify_rebuild_target(entry, ctx)?;
     let (_temp_icon, icon) = preserved_icon(&entry.app_path)?;
     let opts = GenOptions { name: entry.name.clone(),
                             url: entry.url.clone(),
-                            shell_bin: shell_bin.to_path_buf(),
+                            shell_bin: ctx.shell_bin.to_path_buf(),
                             output_dir,
                             icon,
                             // Matches update_app/recreate_app: the shell refreshes shared
@@ -88,11 +153,11 @@ pub fn rebuild_entry(entry: &AppEntry, shell_bin: &Path, shell_sha256: &str, sig
                             bundle_id: Some(entry.bundle_id.clone()),
                             profile_id: Some(entry.profile_id),
                             theme: entry.theme,
-                            sign,
+                            sign: ctx.sign,
                             overwrite: true };
     let app_path = generate_app(&opts, TargetPlatform::host()).map_err(|e| e.to_string())?;
     Ok(AppEntry { app_path,
-                  shell_sha256: Some(shell_sha256.to_owned()),
+                  shell_sha256: Some(ctx.shell_sha256.to_owned()),
                   ..entry.clone() })
 }
 
