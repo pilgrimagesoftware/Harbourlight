@@ -12,7 +12,7 @@ use tauri::{AppHandle, Manager};
 use url::Url;
 use uuid::Uuid;
 
-use crate::favicon::{FaviconFile, fetch_site_favicon};
+use crate::favicon::{FaviconFile, default_app_icon, fetch_site_favicon};
 use crate::issue_report::{
     ISSUE_REPO_SLUG, IssueKind, IssueReportContext, IssueReportResult, current_diagnostics,
     is_gh_ready, open_issue_url as open_issue_url_impl,
@@ -225,7 +225,9 @@ async fn resolve_icon(parsed_url: &Url, icon_path: Option<String>, use_favicon: 
         let path = temp.path().to_path_buf();
         return Ok((Some(temp), Some(path)));
     }
-    Ok((None, None))
+    let temp = default_app_icon().map_err(|e| format!("Failed to load default icon: {e}"))?;
+    let path = temp.path().to_path_buf();
+    Ok((Some(temp), Some(path)))
 }
 
 #[tauri::command]
@@ -351,12 +353,14 @@ pub async fn recreate_app(app: AppHandle, profile_id: String) -> Result<AppSumma
     let shell_bin = resolve_shell_binary()?;
     let fallback_dir = resolve_default_apps_dir(&app)?;
     let output_dir = plan_recreate_output_dir(&existing.app_path, &fallback_dir);
+    let temp_icon = default_app_icon().map_err(|e| format!("Failed to load default icon: {e}"))?;
+    let icon = Some(temp_icon.path().to_path_buf());
 
     let opts = GenOptions { name: existing.name.clone(),
                             url: existing.url.clone(),
                             shell_bin,
                             output_dir,
-                            icon: None,
+                            icon,
                             blocklists: None,
                             bundle_id: Some(existing.bundle_id.clone()),
                             profile_id: Some(existing.profile_id),

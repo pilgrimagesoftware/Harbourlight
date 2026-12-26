@@ -327,6 +327,20 @@ fn save_for_host(bytes: &[u8], format: IconFormat) -> Option<FaviconFile> {
     }
 }
 
+/// Write Harbourlight's bundled default app icon to a temporary file cleaned
+/// up automatically when dropped.
+pub fn default_app_icon() -> Result<FaviconFile, std::io::Error> {
+    #[cfg(target_os = "macos")]
+    let (bytes, ext) = (include_bytes!("../icons/icon.icns").as_slice(), "icns");
+    #[cfg(target_os = "windows")]
+    let (bytes, ext) = (include_bytes!("../icons/icon.ico").as_slice(), "ico");
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let (bytes, ext) = (include_bytes!("../icons/icon.png").as_slice(), "png");
+    let path = std::env::temp_dir().join(format!("hl-default-icon-{}.{ext}", Uuid::new_v4()));
+    fs::write(&path, bytes)?;
+    Ok(FaviconFile { path })
+}
+
 /// Fetch the best supported favicon for `site_url` into a temporary file that
 /// cleans itself up when dropped.
 pub fn fetch_site_favicon(site_url: &Url) -> Result<FaviconFile, FaviconError> {

@@ -62,6 +62,18 @@ only after the user explicitly confirms; clicking **Cancel** or pressing
 - **THEN** `delete_app` removes the registry entry and deletes the bundle on
   disk (if still present), leaving profile session storage untouched
 
+### Requirement: Default icon fallback for created and recreated apps
+When creating, recreating, or editing an app that has no explicit icon path,
+site favicon option, or existing bundle icon, `harbourlight-app` SHALL supply
+Harbourlight's bundled platform icon (`.icns` on macOS, `.ico` on Windows,
+`.png` on Linux) via a temporary file deleted on drop so generated apps always
+carry a valid icon in Finder and desktop launchers.
+
+#### Scenario: Create or recreate app without custom icon
+- **WHEN** a user creates or recreates an app without an icon path or favicon
+- **THEN** the generated bundle includes Harbourlight's default icon and
+  displays it instead of the OS generic application icon
+
 ### Requirement: Missing bundle recreation
 When an entry in `apps.json` has `exists: false`, its app card SHALL display a
 **Recreate** action that invokes `recreate_app`. `recreate_app` SHALL refuse to

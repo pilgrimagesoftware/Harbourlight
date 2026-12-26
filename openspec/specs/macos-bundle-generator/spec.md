@@ -11,6 +11,7 @@ Defines the behaviour of `harbourlight-gen` when packaging the prebuilt
 The generator SHALL build `<output_dir>/<sanitized-name>.app` containing
 `Contents/MacOS/harbourlight-shell` (executable on Unix),
 `Contents/Resources/harbourlight.json`, XML-escaped `Contents/Info.plist` with
+`CFBundleInfoDictionaryVersion` (`6.0`), `CSResourcesFileMapped` (`true`), and
 `LSMinimumSystemVersion` set to `14.0`, and optional
 `Contents/Resources/AppIcon.icns`.
 
