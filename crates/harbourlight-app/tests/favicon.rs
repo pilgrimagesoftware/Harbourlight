@@ -2,7 +2,8 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 
 use harbourlight_app::favicon::{
-    FaviconError, IconFormat, detect_icon_format, extract_icon_candidates, fetch_site_favicon,
+    FaviconError, IconFormat, default_app_icon, detect_icon_format, extract_icon_candidates,
+    fetch_site_favicon,
 };
 use url::Url;
 
@@ -97,4 +98,27 @@ fn fetches_favicon_from_local_server_and_cleans_up_temp_file() {
     else {
         assert!(matches!(result, Err(FaviconError::NotFound(_))));
     }
+}
+
+#[test]
+fn default_app_icon_writes_host_format_and_cleans_up_on_drop() {
+    let icon = default_app_icon().unwrap();
+    let path = icon.path().to_path_buf();
+    assert!(path.is_file());
+    let expected_ext = if cfg!(target_os = "macos") {
+        "icns"
+    }
+    else if cfg!(target_os = "windows") {
+        "ico"
+    }
+    else {
+        "png"
+    };
+    assert_eq!(path.extension().and_then(|e| e.to_str()),
+               Some(expected_ext));
+    let bytes = std::fs::read(&path).unwrap();
+    assert!(!bytes.is_empty());
+    drop(icon);
+    assert!(!path.exists(),
+            "temp default icon file must be removed on drop");
 }

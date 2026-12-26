@@ -16,6 +16,9 @@ in-app Report Issue dialog on macOS 14+, Linux, and Windows.
 - **WHEN** the user selects **Help → Report Issue…**
 - **THEN** the main window emits `open-report-issue` and displays the Report
   Issue dialog while standard `Copy`/`Paste`/`Quit` shortcuts remain active
+- **AND** `crates/harbourlight-app/capabilities/default.json` grants
+  `core:event:allow-listen` and `core:event:allow-unlisten` to the `main`
+  window so the frontend listener receives the menu event under Tauri v2 ACLs
 
 ### Requirement: Shared Postillion submission and scrubbing
 `harbourlight-app` SHALL submit reports through `postillion::submit`
