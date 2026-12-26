@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 
 use harbourlight_app::issue_report::{
-    ISSUE_REPO_SLUG, IssueKind, diagnostics_markdown, is_allowed_issue_url, submit_with,
+    ISSUE_REPO_SLUG, IssueKind, diagnostics_markdown, is_allowed_issue_url, scrub_home, submit_with,
 };
 use harbourlight_app::updates::InstallMethod;
 use postillion::ForgeRunner;
@@ -107,4 +107,27 @@ fn reports_gh_failure_and_browser_fallback() {
 
     let browser_fail = submit_with("T", "D", IssueKind::Bug, "", &unavailable, |_| false, None);
     assert_eq!(browser_fail.status, "browser_failed");
+}
+
+#[test]
+fn scrubs_home_paths_from_rebuild_error_text_in_descriptions() {
+    let forge = FakeForge::new(true,
+                               Ok(format!("https://github.com/{ISSUE_REPO_SLUG}/issues/1")));
+    let description = "Mail (Bundle path /Users/alice/Applications/Mail.app is a symbolic link)";
+    submit_with("Update failed",
+                description,
+                IssueKind::Bug,
+                "",
+                &forge,
+                |_| false,
+                Some("/Users/alice"));
+    let captured = forge.captured.into_inner().unwrap();
+    assert!(!captured.body.contains("/Users/alice"));
+}
+
+#[test]
+fn scrub_home_ignores_missing_or_root_home() {
+    assert_eq!(scrub_home("/a/b", None), "/a/b");
+    assert_eq!(scrub_home("/a/b", Some("/")), "/a/b");
+    assert_eq!(scrub_home("/Users/x/y", Some("/Users/x/")), "~/y");
 }

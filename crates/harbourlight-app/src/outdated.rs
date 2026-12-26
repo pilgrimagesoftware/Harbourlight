@@ -1,7 +1,7 @@
 //! Detection and batch rebuild of generated apps whose runtime shell predates
 //! the launcher's bundled `harbourlight-shell`.
 
-use std::fmt::Write as _;
+use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -10,19 +10,21 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::SystemTime;
 
 use harbourlight_config::{AppConfig, CONFIG_FILE_NAME};
-use harbourlight_gen::{GenOptions, TargetPlatform, generate_app, sanitize_app_file_name};
+use harbourlight_gen::{GenOptions, TargetPlatform, generate_app};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use crate::favicon::{FaviconFile, default_app_icon};
-use crate::registry::{AppEntry, existing_bundle_icon, locate_shell_binary};
+use crate::favicon::preserved_or_default_icon;
+use crate::registry::planned_app_path;
+use crate::registry::{AppEntry, RegistryError, generated_app_executable, locate_shell_binary};
 
 /// Per-app result of a batch rebuild.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RebuildOutcome {
     pub profile_id: Uuid,
-    pub name:       String,
+    /// `None` when the profile is not in the registry.
+    pub name:       Option<String>,
     pub error:      Option<String>,
 }
 
@@ -38,11 +40,11 @@ pub fn file_sha256(path: &Path) -> io::Result<String> {
         }
         hasher.update(&buf[..read]);
     }
-    let mut hex = String::with_capacity(64);
-    for byte in hasher.finalize() {
-        let _ = write!(&mut hex, "{byte:02x}");
-    }
-    Ok(hex)
+    // sha2 0.11's output array has no `LowerHex` impl.
+    Ok(hasher.finalize()
+             .iter()
+             .map(|byte| format!("{byte:02x}"))
+             .collect())
 }
 
 /// Memoizes one file's SHA-256, keyed on `(path, mtime, len)` so an in-place
@@ -102,24 +104,20 @@ pub fn resolve_shell_binary() -> Result<PathBuf, String> {
 
 /// Cached hash of the bundled shell, or `None` when it cannot be read.
 pub fn current_shell_hash() -> Option<String> {
-    cached_shell_sha256(&resolve_shell_binary().ok()?).ok()
-}
-
-/// An app is outdated when its bundle exists and was not built from the
-/// current shell. Entries without a recorded hash (created before hashes were
-/// tracked) count as outdated, since their shell version is unknown.
-pub fn is_outdated(bundle_exists: bool, recorded: Option<&str>, current: Option<&str>) -> bool {
-    bundle_exists && current.is_some_and(|current| recorded != Some(current))
-}
-
-/// Where the host platform places a bundle for `name` inside `output_dir`.
-pub fn planned_app_path(output_dir: &Path, name: &str) -> PathBuf {
-    let stem = sanitize_app_file_name(name);
-    if cfg!(target_os = "macos") {
-        output_dir.join(format!("{stem}.app"))
-    }
-    else {
-        output_dir.join(stem)
+    let path = match resolve_shell_binary() {
+        Ok(path) => path,
+        Err(err) => {
+            eprintln!("harbourlight-app: WARN cannot locate bundled shell: {err}");
+            return None;
+        }
+    };
+    match cached_shell_sha256(&path) {
+        Ok(hash) => Some(hash),
+        Err(err) => {
+            eprintln!("harbourlight-app: WARN cannot hash {}: {err}",
+                      path.display());
+            None
+        }
     }
 }
 
@@ -199,37 +197,112 @@ fn verify_rebuild_target(entry: &AppEntry, ctx: &RebuildContext<'_>) -> Result<P
     Ok(output_dir)
 }
 
+/// Options regenerating `entry`'s bundle in place: same profile, bundle
+/// identifier, URL, theme and name, overwriting the existing bundle.
+pub fn rebuild_options(entry: &AppEntry, shell_bin: &Path, output_dir: PathBuf,
+                       icon: Option<PathBuf>)
+                       -> GenOptions {
+    GenOptions { name: entry.name.clone(),
+                 url: entry.url.clone(),
+                 shell_bin: shell_bin.to_path_buf(),
+                 output_dir,
+                 icon,
+                 // The shell refreshes shared lists at runtime, so bundle
+                 // blocklists are not carried over.
+                 blocklists: None,
+                 bundle_id: Some(entry.bundle_id.clone()),
+                 profile_id: Some(entry.profile_id),
+                 theme: entry.theme,
+                 sign: cfg!(target_os = "macos"),
+                 overwrite: true }
+}
+
 /// Regenerate `entry`'s bundle in place from the context's shell, keeping its
 /// profile, bundle identifier, URL, theme, location and icon. Returns the
 /// entry with the new shell hash recorded.
+///
+/// The recorded hash is that of the source shell. When the bundle is not
+/// signed, the copy inside it is hashed too, so a shell swapped between
+/// hashing and copying is rejected. Signing rewrites the binary, so signed
+/// bundles cannot be compared this way.
 pub fn rebuild_entry(entry: &AppEntry, ctx: &RebuildContext<'_>) -> Result<AppEntry, String> {
     let output_dir = verify_rebuild_target(entry, ctx)?;
-    let (_temp_icon, icon) = preserved_icon(&entry.app_path)?;
-    let opts = GenOptions { name: entry.name.clone(),
-                            url: entry.url.clone(),
-                            shell_bin: ctx.shell_bin.to_path_buf(),
-                            output_dir,
-                            icon,
-                            // Matches update_app/recreate_app: the shell refreshes shared
-                            // lists at runtime, so bundle blocklists are not carried over.
-                            blocklists: None,
-                            bundle_id: Some(entry.bundle_id.clone()),
-                            profile_id: Some(entry.profile_id),
-                            theme: entry.theme,
-                            sign: ctx.sign,
-                            overwrite: true };
+    let temp_icon = preserved_or_default_icon(&entry.app_path)?;
+    let icon = Some(temp_icon.path().to_path_buf());
+    let opts = GenOptions { sign: ctx.sign,
+                            ..rebuild_options(entry, ctx.shell_bin, output_dir, icon) };
     let app_path = generate_app(&opts, TargetPlatform::host()).map_err(|e| e.to_string())?;
+    if !ctx.sign {
+        let copied = file_sha256(&generated_app_executable(&app_path))
+            .map_err(|e| format!("Cannot verify rebuilt shell: {e}"))?;
+        if copied != ctx.shell_sha256 {
+            return Err("Bundled shell changed while rebuilding; try again".to_owned());
+        }
+    }
     Ok(AppEntry { app_path,
                   shell_sha256: Some(ctx.shell_sha256.to_owned()),
                   ..entry.clone() })
 }
 
-fn preserved_icon(app_path: &Path) -> Result<(FaviconFile, Option<PathBuf>), String> {
-    let temp = match existing_bundle_icon(app_path) {
-        Some(existing) => FaviconFile::copy_from(&existing)
-            .map_err(|e| format!("Failed to preserve existing icon: {e}"))?,
-        None => default_app_icon().map_err(|e| format!("Failed to load default icon: {e}"))?,
-    };
-    let path = temp.path().to_path_buf();
-    Ok((temp, Some(path)))
+/// Most profiles one batch rebuild accepts.
+pub const MAX_REBUILD_BATCH: usize = 256;
+
+/// Parse profile IDs from the UI, dropping duplicates (first occurrence wins)
+/// and rejecting batches above [`MAX_REBUILD_BATCH`].
+pub fn parse_profile_ids(raw: &[String]) -> Result<Vec<Uuid>, String> {
+    if raw.len() > MAX_REBUILD_BATCH {
+        return Err(format!("Too many apps selected (limit {MAX_REBUILD_BATCH})"));
+    }
+    let mut seen = HashSet::with_capacity(raw.len());
+    let mut ids = Vec::with_capacity(raw.len());
+    for item in raw {
+        let id = Uuid::parse_str(item).map_err(|e| format!("Invalid profile ID: {e}"))?;
+        if seen.insert(id) {
+            ids.push(id);
+        }
+    }
+    Ok(ids)
+}
+
+/// Outcomes of a batch plus the new shell hash of each rebuilt profile.
+pub struct BatchResult {
+    pub outcomes: Vec<RebuildOutcome>,
+    pub rebuilt:  Vec<(Uuid, Option<String>)>,
+}
+
+/// Rebuild each of `ids` found in `ctx.registry`; unknown IDs and failures are
+/// reported per app without stopping the batch.
+pub fn rebuild_batch(ids: &[Uuid], ctx: &RebuildContext<'_>) -> BatchResult {
+    let mut result = BatchResult { outcomes: Vec::with_capacity(ids.len()),
+                                   rebuilt:  Vec::new(), };
+    for &id in ids {
+        let Some(entry) = ctx.registry.iter().find(|item| item.profile_id == id)
+        else {
+            result.outcomes
+                  .push(RebuildOutcome { profile_id: id,
+                                         name:       None,
+                                         error:      Some(RegistryError::NotFound(id).to_string()), });
+            continue;
+        };
+        let error = match rebuild_entry(entry, ctx) {
+            Ok(rebuilt) => {
+                result.rebuilt.push((id, rebuilt.shell_sha256));
+                None
+            }
+            Err(err) => Some(err),
+        };
+        result.outcomes.push(RebuildOutcome { profile_id: id,
+                                              name: Some(entry.name.clone()),
+                                              error });
+    }
+    result
+}
+
+/// Record the new shell hash of each rebuilt profile still in `entries`.
+pub fn apply_rebuilt(entries: &mut [AppEntry], rebuilt: Vec<(Uuid, Option<String>)>) {
+    for (id, hash) in rebuilt {
+        if let Some(entry) = entries.iter_mut().find(|item| item.profile_id == id) {
+            entry.shell_sha256 = hash;
+        }
+    }
 }

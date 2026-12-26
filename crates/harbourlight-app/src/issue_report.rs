@@ -145,14 +145,23 @@ pub fn open_issue_url(raw_url: &str) -> bool {
     cmd.spawn().is_ok()
 }
 
+/// Replace the home directory in `text` with `~` so rebuild errors pasted into
+/// a report do not leak the user's account name.
+pub fn scrub_home(text: &str, home: Option<&str>) -> String {
+    match home.filter(|h| h.len() > 1) {
+        Some(home) => text.replace(home.trim_end_matches(['/', '\\']), "~"),
+        None => text.to_owned(),
+    }
+}
+
 /// Submit a report through Postillion using the supplied runner and opener.
 pub fn submit_with(title: &str, description: &str, kind: IssueKind, diagnostics: &str,
                    runner: &impl ForgeRunner, open_url: impl Fn(&str) -> bool,
                    home: Option<&str>)
                    -> IssueReportResult {
     let config = Config::new(ISSUE_REPO_SLUG).expect("static repo slug is valid");
-    let report = Report { title: title.to_owned(),
-                          description: description.to_owned(),
+    let report = Report { title: scrub_home(title, home),
+                          description: scrub_home(description, home),
                           label: kind.label().map(str::to_owned),
                           diagnostics: diagnostics.to_owned(),
                           ..Report::default() };
