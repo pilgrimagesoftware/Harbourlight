@@ -6,7 +6,7 @@ use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
-use harbourlight_gen::{GenOptions, TargetPlatform, generate_app};
+use harbourlight_gen::{GenOptions, TargetPlatform, generate_app, sanitize_app_file_name};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -48,6 +48,17 @@ pub fn is_outdated(bundle_exists: bool, recorded: Option<&str>, current: Option<
     bundle_exists && current.is_some_and(|current| recorded != Some(current))
 }
 
+/// Where the host platform places a bundle for `name` inside `output_dir`.
+pub fn planned_app_path(output_dir: &Path, name: &str) -> PathBuf {
+    let stem = sanitize_app_file_name(name);
+    if cfg!(target_os = "macos") {
+        output_dir.join(format!("{stem}.app"))
+    }
+    else {
+        output_dir.join(stem)
+    }
+}
+
 /// Regenerate `entry`'s bundle in place from `shell_bin`, keeping its profile,
 /// bundle identifier, URL, theme, location and icon. Returns the entry with
 /// the new shell hash recorded.
@@ -60,12 +71,19 @@ pub fn rebuild_entry(entry: &AppEntry, shell_bin: &Path, shell_sha256: &str, sig
                           .parent()
                           .map(Path::to_path_buf)
                           .ok_or("App path has no parent directory")?;
+    // Rebuilding with overwrite must only ever replace this app's own bundle.
+    if planned_app_path(&output_dir, &entry.name) != entry.app_path {
+        return Err(format!("Bundle path {} does not match the app name; edit the app to fix it",
+                           entry.app_path.display()));
+    }
     let (_temp_icon, icon) = preserved_icon(&entry.app_path)?;
     let opts = GenOptions { name: entry.name.clone(),
                             url: entry.url.clone(),
                             shell_bin: shell_bin.to_path_buf(),
                             output_dir,
                             icon,
+                            // Matches update_app/recreate_app: the shell refreshes shared
+                            // lists at runtime, so bundle blocklists are not carried over.
                             blocklists: None,
                             bundle_id: Some(entry.bundle_id.clone()),
                             profile_id: Some(entry.profile_id),

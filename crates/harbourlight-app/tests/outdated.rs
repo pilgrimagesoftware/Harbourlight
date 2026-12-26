@@ -109,3 +109,22 @@ fn rebuild_reports_missing_bundle() {
     assert!(rebuild_entry(&entry, &shell, "h", false).unwrap_err()
                                                      .contains("no longer exists"));
 }
+
+#[test]
+fn rebuild_refuses_bundle_whose_path_does_not_match_its_name() {
+    let dir = scratch("mismatch");
+    let shell = dir.join("harbourlight-shell");
+    fs::write(&shell, b"x").unwrap();
+    let other = dir.join("Other.app");
+    fs::create_dir_all(&other).unwrap();
+    let entry = AppEntry { profile_id:   Uuid::new_v4(),
+                           name:         "Mail".to_owned(),
+                           url:          Url::parse("https://mail.example.com/").unwrap(),
+                           bundle_id:    "app.harbourlight.generated.mail".to_owned(),
+                           app_path:     other.clone(),
+                           theme:        Theme::System,
+                           shell_sha256: None, };
+    assert!(rebuild_entry(&entry, &shell, "h", false).unwrap_err()
+                                                     .contains("does not match"));
+    assert!(other.exists());
+}
