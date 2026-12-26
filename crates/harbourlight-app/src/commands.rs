@@ -17,7 +17,9 @@ use crate::issue_report::{
     submit_issue_report as submit_issue_report_impl,
 };
 use crate::lock::RegistryLock;
-use crate::outdated::{RebuildOutcome, file_sha256, planned_app_path, rebuild_entry};
+use crate::outdated::{
+    RebuildContext, RebuildOutcome, file_sha256, planned_app_path, rebuild_entry,
+};
 use crate::presets::{self, AppPreset};
 use crate::registry::{
     AppEntry, AppSummary, RegistryError, UpdateFrequency, UpdatePreferences, default_apps_dir,
@@ -448,6 +450,7 @@ pub async fn rebuild_outdated_apps(app: AppHandle, profile_ids: Vec<String>)
     }
     let reg_path = resolve_registry_path(&app)?;
     let shell_bin = resolve_shell_binary()?;
+    let apps_root = resolve_default_apps_dir(&app)?;
     let shell_hash =
         file_sha256(&shell_bin).map_err(|e| format!("Cannot read bundled shell: {e}"))?;
     // Held through load, every rebuild, and save; entries are read under the
@@ -467,7 +470,12 @@ pub async fn rebuild_outdated_apps(app: AppHandle, profile_ids: Vec<String>)
                                                error:      Some(RegistryError::NotFound(id).to_string()), });
                 continue;
             };
-            let error = match rebuild_entry(slot, &shell_bin, &shell_hash, cfg!(target_os = "macos")) {
+            let ctx = RebuildContext { shell_bin:    &shell_bin,
+                                       shell_sha256: &shell_hash,
+                                       sign:         cfg!(target_os = "macos"),
+                                       apps_root:    &apps_root,
+                                       registry:     &entries, };
+            let error = match rebuild_entry(slot, &ctx) {
                 Ok(rebuilt) => {
                     rebuilt_hashes.push((id, rebuilt.shell_sha256));
                     None
