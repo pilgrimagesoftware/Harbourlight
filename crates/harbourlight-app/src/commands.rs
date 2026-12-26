@@ -16,6 +16,7 @@ use crate::issue_report::{
     is_gh_ready, open_issue_url as open_issue_url_impl,
     submit_issue_report as submit_issue_report_impl,
 };
+use crate::lock::RegistryLock;
 use crate::outdated::{RebuildOutcome, file_sha256, planned_app_path, rebuild_entry};
 use crate::presets::{self, AppPreset};
 use crate::registry::{
@@ -242,6 +243,8 @@ pub async fn create_app(app: AppHandle, name: String, url: String, icon_path: Op
     let (_temp_icon, icon) =
         resolve_icon(&parsed_url, icon_path, use_favicon.unwrap_or(false), None).await?;
 
+    let lock = app.state::<RegistryLock>();
+    let _guard = lock.0.lock().await;
     let opts = GenOptions { name: name.trim().to_owned(),
                             url: parsed_url.clone(),
                             shell_bin,
@@ -285,6 +288,20 @@ pub async fn update_app(app: AppHandle, profile_id: String, name: String, url: S
     };
 
     let reg_path = resolve_registry_path(&app)?;
+    let preview = load_registry(&reg_path).map_err(|e| e.to_string())?
+                                          .into_iter()
+                                          .find(|item| item.profile_id == id)
+                                          .ok_or_else(|| RegistryError::NotFound(id).to_string())?;
+
+    // The favicon fetch is a network call, so it runs before the registry lock
+    // is taken.
+    let (_temp_icon, icon) = resolve_icon(&parsed_url,
+                                          icon_path,
+                                          use_favicon.unwrap_or(false),
+                                          Some(&preview.app_path)).await?;
+
+    let lock = app.state::<RegistryLock>();
+    let _guard = lock.0.lock().await;
     let mut entries = load_registry(&reg_path).map_err(|e| e.to_string())?;
     let idx = entries.iter()
                      .position(|item| item.profile_id == id)
@@ -299,11 +316,6 @@ pub async fn update_app(app: AppHandle, profile_id: String, name: String, url: S
                              .unwrap_or_else(|| resolve_default_apps_dir(&app))?;
     let target_path = planned_app_path(&output_dir, &trimmed_name);
     let overwrite = target_path == existing.app_path;
-
-    let (_temp_icon, icon) = resolve_icon(&parsed_url,
-                                          icon_path,
-                                          use_favicon.unwrap_or(false),
-                                          Some(&existing.app_path)).await?;
 
     let opts = GenOptions { name: trimmed_name,
                             url: parsed_url.clone(),
@@ -342,6 +354,8 @@ pub async fn update_app(app: AppHandle, profile_id: String, name: String, url: S
 #[tauri::command]
 pub async fn recreate_app(app: AppHandle, profile_id: String) -> Result<AppSummary, String> {
     let id = Uuid::parse_str(&profile_id).map_err(|e| format!("Invalid profile ID: {e}"))?;
+    let lock = app.state::<RegistryLock>();
+    let _guard = lock.0.lock().await;
     let reg_path = resolve_registry_path(&app)?;
     let mut entries = load_registry(&reg_path).map_err(|e| e.to_string())?;
     let idx = entries.iter()
@@ -405,8 +419,10 @@ pub fn launch_app(app: AppHandle, profile_id: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn delete_app(app: AppHandle, profile_id: String) -> Result<(), String> {
+pub async fn delete_app(app: AppHandle, profile_id: String) -> Result<(), String> {
     let id = Uuid::parse_str(&profile_id).map_err(|e| format!("Invalid profile ID: {e}"))?;
+    let lock = app.state::<RegistryLock>();
+    let _guard = lock.0.lock().await;
     let reg_path = resolve_registry_path(&app)?;
     let mut entries = load_registry(&reg_path).map_err(|e| e.to_string())?;
     let idx = entries.iter()
@@ -434,6 +450,11 @@ pub async fn rebuild_outdated_apps(app: AppHandle, profile_ids: Vec<String>)
     let shell_bin = resolve_shell_binary()?;
     let shell_hash =
         file_sha256(&shell_bin).map_err(|e| format!("Cannot read bundled shell: {e}"))?;
+    // Held through load, every rebuild, and save; entries are read under the
+    // lock, so a concurrent delete cannot leave an entry that is rebuilt
+    // after its removal.
+    let lock = app.state::<RegistryLock>();
+    let _guard = lock.0.lock().await;
     tauri::async_runtime::spawn_blocking(move || {
         let entries = load_registry(&reg_path).map_err(|e| e.to_string())?;
         let mut rebuilt_hashes = Vec::new();
