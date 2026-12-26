@@ -27,18 +27,20 @@ fn registry_roundtrips_atomically_and_reports_existence() {
     let existing_app = dir.join("Mail.app");
     fs::create_dir_all(&existing_app).unwrap();
 
-    let entries = vec![AppEntry { profile_id: Uuid::new_v4(),
-                                  name:       "zeta".to_owned(),
-                                  url:        Url::parse("https://zeta.example.com/").unwrap(),
-                                  bundle_id:  "app.harbourlight.generated.zeta".to_owned(),
-                                  app_path:   dir.join("Missing.app"),
-                                  theme:      Theme::Dark, },
-                       AppEntry { profile_id: Uuid::new_v4(),
-                                  name:       "Alpha".to_owned(),
-                                  url:        Url::parse("https://alpha.example.com/").unwrap(),
-                                  bundle_id:  "app.harbourlight.generated.alpha".to_owned(),
-                                  app_path:   existing_app,
-                                  theme:      Theme::System, }];
+    let entries = vec![AppEntry { profile_id:   Uuid::new_v4(),
+                                  name:         "zeta".to_owned(),
+                                  url:          Url::parse("https://zeta.example.com/").unwrap(),
+                                  bundle_id:    "app.harbourlight.generated.zeta".to_owned(),
+                                  app_path:     dir.join("Missing.app"),
+                                  theme:        Theme::Dark,
+                                  shell_sha256: None, },
+                       AppEntry { profile_id:   Uuid::new_v4(),
+                                  name:         "Alpha".to_owned(),
+                                  url:          Url::parse("https://alpha.example.com/").unwrap(),
+                                  bundle_id:    "app.harbourlight.generated.alpha".to_owned(),
+                                  app_path:     existing_app,
+                                  theme:        Theme::System,
+                                  shell_sha256: None, }];
 
     save_registry(&reg, &entries).unwrap();
     let loaded = load_registry(&reg).unwrap();

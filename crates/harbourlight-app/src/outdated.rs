@@ -1,0 +1,89 @@
+//! Detection and batch rebuild of generated apps whose runtime shell predates
+//! the launcher's bundled `harbourlight-shell`.
+
+use std::fmt::Write as _;
+use std::fs::File;
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
+
+use harbourlight_gen::{GenOptions, TargetPlatform, generate_app};
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
+
+use crate::favicon::{FaviconFile, default_app_icon};
+use crate::registry::{AppEntry, existing_bundle_icon};
+
+/// Per-app result of a batch rebuild.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RebuildOutcome {
+    pub profile_id: Uuid,
+    pub name:       String,
+    pub error:      Option<String>,
+}
+
+/// Hex-encoded SHA-256 of the file at `path`.
+pub fn file_sha256(path: &Path) -> io::Result<String> {
+    let mut hasher = Sha256::new();
+    let mut file = File::open(path)?;
+    let mut buf = [0_u8; 64 * 1024];
+    loop {
+        let read = file.read(&mut buf)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buf[..read]);
+    }
+    let mut hex = String::with_capacity(64);
+    for byte in hasher.finalize() {
+        let _ = write!(&mut hex, "{byte:02x}");
+    }
+    Ok(hex)
+}
+
+/// An app is outdated when its bundle exists and was not built from the
+/// current shell. Entries without a recorded hash (created before hashes were
+/// tracked) count as outdated, since their shell version is unknown.
+pub fn is_outdated(bundle_exists: bool, recorded: Option<&str>, current: Option<&str>) -> bool {
+    bundle_exists && current.is_some_and(|current| recorded != Some(current))
+}
+
+/// Regenerate `entry`'s bundle in place from `shell_bin`, keeping its profile,
+/// bundle identifier, URL, theme, location and icon. Returns the entry with
+/// the new shell hash recorded.
+pub fn rebuild_entry(entry: &AppEntry, shell_bin: &Path, shell_sha256: &str, sign: bool)
+                     -> Result<AppEntry, String> {
+    if !entry.app_path.exists() {
+        return Err(format!("App no longer exists at {}", entry.app_path.display()));
+    }
+    let output_dir = entry.app_path
+                          .parent()
+                          .map(Path::to_path_buf)
+                          .ok_or("App path has no parent directory")?;
+    let (_temp_icon, icon) = preserved_icon(&entry.app_path)?;
+    let opts = GenOptions { name: entry.name.clone(),
+                            url: entry.url.clone(),
+                            shell_bin: shell_bin.to_path_buf(),
+                            output_dir,
+                            icon,
+                            blocklists: None,
+                            bundle_id: Some(entry.bundle_id.clone()),
+                            profile_id: Some(entry.profile_id),
+                            theme: entry.theme,
+                            sign,
+                            overwrite: true };
+    let app_path = generate_app(&opts, TargetPlatform::host()).map_err(|e| e.to_string())?;
+    Ok(AppEntry { app_path,
+                  shell_sha256: Some(shell_sha256.to_owned()),
+                  ..entry.clone() })
+}
+
+fn preserved_icon(app_path: &Path) -> Result<(FaviconFile, Option<PathBuf>), String> {
+    let temp = match existing_bundle_icon(app_path) {
+        Some(existing) => FaviconFile::copy_from(&existing)
+            .map_err(|e| format!("Failed to preserve existing icon: {e}"))?,
+        None => default_app_icon().map_err(|e| format!("Failed to load default icon: {e}"))?,
+    };
+    let path = temp.path().to_path_buf();
+    Ok((temp, Some(path)))
+}

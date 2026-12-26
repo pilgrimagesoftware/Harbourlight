@@ -18,6 +18,7 @@ use crate::issue_report::{
     is_gh_ready, open_issue_url as open_issue_url_impl,
     submit_issue_report as submit_issue_report_impl,
 };
+use crate::outdated::{RebuildOutcome, file_sha256, rebuild_entry};
 use crate::presets::{self, AppPreset};
 use crate::registry::{
     AppEntry, AppSummary, RegistryError, UpdateFrequency, UpdatePreferences, default_apps_dir,
@@ -173,6 +174,10 @@ fn resolve_shell_binary() -> Result<PathBuf, String> {
     locate_shell_binary(exe_dir).map_err(|e| e.to_string())
 }
 
+fn current_shell_hash() -> Option<String> {
+    file_sha256(&resolve_shell_binary().ok()?).ok()
+}
+
 #[tauri::command]
 pub fn default_output_dir(app: AppHandle) -> Result<String, String> {
     Ok(resolve_default_apps_dir(&app)?.to_string_lossy()
@@ -188,7 +193,10 @@ pub fn list_presets() -> Vec<AppPreset> {
 pub fn list_apps(app: AppHandle) -> Result<Vec<AppSummary>, String> {
     let path = resolve_registry_path(&app)?;
     let entries = load_registry(&path).map_err(|e| e.to_string())?;
-    Ok(entries.into_iter().map(AppEntry::into_summary).collect())
+    let shell_hash = current_shell_hash();
+    Ok(entries.into_iter()
+              .map(|entry| entry.into_summary_with(shell_hash.as_deref()))
+              .collect())
 }
 
 fn planned_app_path(output_dir: &std::path::Path, name: &str) -> PathBuf {
@@ -264,7 +272,8 @@ pub async fn create_app(app: AppHandle, name: String, url: String, icon_path: Op
                            url: parsed_url,
                            bundle_id,
                            app_path,
-                           theme: parsed_theme };
+                           theme: parsed_theme,
+                           shell_sha256: current_shell_hash() };
     let reg_path = resolve_registry_path(&app)?;
     let mut entries = load_registry(&reg_path).map_err(|e| e.to_string())?;
     entries.push(entry.clone());
@@ -326,12 +335,13 @@ pub async fn update_app(app: AppHandle, profile_id: String, name: String, url: S
             .map_err(|e| format!("Failed to remove previous app bundle: {e}"))?;
     }
 
-    let updated = AppEntry { profile_id: existing.profile_id,
-                             name:       opts.name,
-                             url:        parsed_url,
-                             bundle_id:  existing.bundle_id,
-                             app_path:   new_app_path,
-                             theme:      parsed_theme, };
+    let updated = AppEntry { profile_id:   existing.profile_id,
+                             name:         opts.name,
+                             url:          parsed_url,
+                             bundle_id:    existing.bundle_id,
+                             app_path:     new_app_path,
+                             theme:        parsed_theme,
+                             shell_sha256: current_shell_hash(), };
     entries[idx] = updated.clone();
     entries.sort_by_key(|item| item.name.to_ascii_lowercase());
     save_registry(&reg_path, &entries).map_err(|e| e.to_string())?;
@@ -370,11 +380,10 @@ pub async fn recreate_app(app: AppHandle, profile_id: String) -> Result<AppSumma
     let app_path = generate_app(&opts, TargetPlatform::host()).map_err(|e| e.to_string())?;
 
     let updated = AppEntry { app_path,
+                             shell_sha256: current_shell_hash(),
                              ..existing };
-    if updated.app_path != entries[idx].app_path {
-        entries[idx] = updated.clone();
-        save_registry(&reg_path, &entries).map_err(|e| e.to_string())?;
-    }
+    entries[idx] = updated.clone();
+    save_registry(&reg_path, &entries).map_err(|e| e.to_string())?;
 
     Ok(updated.into_summary())
 }
@@ -419,4 +428,43 @@ pub fn delete_app(app: AppHandle, profile_id: String) -> Result<(), String> {
     }
     save_registry(&reg_path, &entries).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[tauri::command]
+pub async fn rebuild_outdated_apps(app: AppHandle, profile_ids: Vec<String>)
+                                   -> Result<Vec<RebuildOutcome>, String> {
+    let ids =
+        profile_ids.iter()
+                   .map(|raw| Uuid::parse_str(raw).map_err(|e| format!("Invalid profile ID: {e}")))
+                   .collect::<Result<Vec<_>, _>>()?;
+    let reg_path = resolve_registry_path(&app)?;
+    let shell_bin = resolve_shell_binary()?;
+    let shell_hash =
+        file_sha256(&shell_bin).map_err(|e| format!("Cannot read bundled shell: {e}"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut entries = load_registry(&reg_path).map_err(|e| e.to_string())?;
+        let mut outcomes = Vec::with_capacity(ids.len());
+        for id in ids {
+            let Some(slot) = entries.iter_mut().find(|item| item.profile_id == id)
+            else {
+                outcomes.push(RebuildOutcome { profile_id: id,
+                                               name:       String::new(),
+                                               error:      Some(RegistryError::NotFound(id).to_string()), });
+                continue;
+            };
+            let error = match rebuild_entry(slot, &shell_bin, &shell_hash, cfg!(target_os = "macos")) {
+                Ok(rebuilt) => {
+                    *slot = rebuilt;
+                    None
+                }
+                Err(err) => Some(err),
+            };
+            outcomes.push(RebuildOutcome { profile_id: id,
+                                           name: slot.name.clone(),
+                                           error });
+        }
+        save_registry(&reg_path, &entries).map_err(|e| e.to_string())?;
+        Ok(outcomes)
+    }).await
+      .map_err(|e| format!("Rebuild task failed: {e}"))?
 }
