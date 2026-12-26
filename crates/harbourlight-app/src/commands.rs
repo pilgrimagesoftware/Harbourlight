@@ -10,7 +10,7 @@ use tauri::{AppHandle, Manager};
 use url::Url;
 use uuid::Uuid;
 
-use crate::favicon::{FaviconFile, default_app_icon, fetch_site_favicon};
+use crate::favicon::{FaviconFile, fetch_site_favicon, preserved_or_default_icon};
 use crate::issue_report::{
     ISSUE_REPO_SLUG, IssueKind, IssueReportContext, IssueReportResult, current_diagnostics,
     is_gh_ready, open_issue_url as open_issue_url_impl,
@@ -18,14 +18,14 @@ use crate::issue_report::{
 };
 use crate::lock::RegistryLock;
 use crate::outdated::{
-    RebuildContext, RebuildOutcome, cached_shell_sha256, current_shell_hash, planned_app_path,
-    rebuild_entry, resolve_shell_binary,
+    RebuildContext, RebuildOutcome, apply_rebuilt, cached_shell_sha256, current_shell_hash,
+    parse_profile_ids, rebuild_batch, rebuild_options, resolve_shell_binary,
 };
 use crate::presets::{self, AppPreset};
 use crate::registry::{
     AppEntry, AppSummary, RegistryError, UpdateFrequency, UpdatePreferences, default_apps_dir,
-    ensure_bundle_missing, existing_bundle_icon, generated_app_executable, load_registry,
-    load_settings, plan_recreate_output_dir, registry_path, save_registry, save_settings,
+    ensure_bundle_missing, generated_app_executable, load_registry, load_settings,
+    plan_recreate_output_dir, planned_app_path, registry_path, save_registry, save_settings,
     settings_path,
 };
 use crate::updates::{
@@ -213,13 +213,10 @@ async fn resolve_icon(parsed_url: &Url, icon_path: Option<String>, use_favicon: 
     if let Some(path) = explicit {
         return Ok((None, Some(path)));
     }
-    if let Some(existing_path) = preserve_from.and_then(existing_bundle_icon) {
-        let temp = FaviconFile::copy_from(&existing_path)
-            .map_err(|e| format!("Failed to preserve existing icon: {e}"))?;
-        let path = temp.path().to_path_buf();
-        return Ok((Some(temp), Some(path)));
-    }
-    let temp = default_app_icon().map_err(|e| format!("Failed to load default icon: {e}"))?;
+    let temp = match preserve_from {
+        Some(app_path) => preserved_or_default_icon(app_path)?,
+        None => crate::favicon::default_app_icon().map_err(|e| format!("Failed to load default icon: {e}"))?,
+    };
     let path = temp.path().to_path_buf();
     Ok((Some(temp), Some(path)))
 }
@@ -316,17 +313,9 @@ pub async fn update_app(app: AppHandle, profile_id: String, name: String, url: S
 
     let opts = GenOptions { name: trimmed_name,
                             url: parsed_url.clone(),
-                            shell_bin,
-                            output_dir,
-                            icon,
-                            // Blocklists are not carried into rebuilt bundles; the shell
-                            // refreshes shared lists at runtime.
-                            blocklists: None,
-                            bundle_id: Some(existing.bundle_id.clone()),
-                            profile_id: Some(existing.profile_id),
                             theme: parsed_theme,
-                            sign: cfg!(target_os = "macos"),
-                            overwrite };
+                            overwrite,
+                            ..rebuild_options(&existing, &shell_bin, output_dir, icon) };
     let new_app_path = generate_app(&opts, TargetPlatform::host()).map_err(|e| e.to_string())?;
 
     if new_app_path != existing.app_path && existing.app_path.exists() {
@@ -364,20 +353,11 @@ pub async fn recreate_app(app: AppHandle, profile_id: String) -> Result<AppSumma
     let shell_bin = resolve_shell_binary()?;
     let fallback_dir = resolve_default_apps_dir(&app)?;
     let output_dir = plan_recreate_output_dir(&existing.app_path, &fallback_dir);
-    let temp_icon = default_app_icon().map_err(|e| format!("Failed to load default icon: {e}"))?;
+    let temp_icon = preserved_or_default_icon(&existing.app_path)?;
     let icon = Some(temp_icon.path().to_path_buf());
 
-    let opts = GenOptions { name: existing.name.clone(),
-                            url: existing.url.clone(),
-                            shell_bin,
-                            output_dir,
-                            icon,
-                            blocklists: None,
-                            bundle_id: Some(existing.bundle_id.clone()),
-                            profile_id: Some(existing.profile_id),
-                            theme: existing.theme,
-                            sign: cfg!(target_os = "macos"),
-                            overwrite: false };
+    let opts = GenOptions { overwrite: false,
+                            ..rebuild_options(&existing, &shell_bin, output_dir, icon) };
     let app_path = generate_app(&opts, TargetPlatform::host()).map_err(|e| e.to_string())?;
 
     let updated = AppEntry { app_path,
@@ -436,13 +416,7 @@ pub async fn delete_app(app: AppHandle, profile_id: String) -> Result<(), String
 #[tauri::command]
 pub async fn rebuild_outdated_apps(app: AppHandle, profile_ids: Vec<String>)
                                    -> Result<Vec<RebuildOutcome>, String> {
-    let mut ids = Vec::with_capacity(profile_ids.len());
-    for raw in &profile_ids {
-        let id = Uuid::parse_str(raw).map_err(|e| format!("Invalid profile ID: {e}"))?;
-        if !ids.contains(&id) {
-            ids.push(id);
-        }
-    }
+    let ids = parse_profile_ids(&profile_ids)?;
     let reg_path = resolve_registry_path(&app)?;
     let shell_bin = resolve_shell_binary()?;
     let apps_root = resolve_default_apps_dir(&app)?;
@@ -455,41 +429,18 @@ pub async fn rebuild_outdated_apps(app: AppHandle, profile_ids: Vec<String>)
     let _guard = lock.0.lock().await;
     tauri::async_runtime::spawn_blocking(move || {
         let entries = load_registry(&reg_path).map_err(|e| e.to_string())?;
-        let mut rebuilt_hashes = Vec::new();
-        let mut outcomes = Vec::with_capacity(ids.len());
-        for id in ids {
-            let Some(slot) = entries.iter().find(|item| item.profile_id == id)
-            else {
-                outcomes.push(RebuildOutcome { profile_id: id,
-                                               name:       String::new(),
-                                               error:      Some(RegistryError::NotFound(id).to_string()), });
-                continue;
-            };
-            let ctx = RebuildContext { shell_bin:    &shell_bin,
-                                       shell_sha256: &shell_hash,
-                                       sign:         cfg!(target_os = "macos"),
-                                       apps_root:    &apps_root,
-                                       registry:     &entries, };
-            let error = match rebuild_entry(slot, &ctx) {
-                Ok(rebuilt) => {
-                    rebuilt_hashes.push((id, rebuilt.shell_sha256));
-                    None
-                }
-                Err(err) => Some(err),
-            };
-            outcomes.push(RebuildOutcome { profile_id: id,
-                                           name: slot.name.clone(),
-                                           error });
-        }
-        // Re-read so registry edits made during the rebuild are not overwritten.
+        let ctx = RebuildContext { shell_bin:    &shell_bin,
+                                   shell_sha256: &shell_hash,
+                                   sign:         cfg!(target_os = "macos"),
+                                   apps_root:    &apps_root,
+                                   registry:     &entries, };
+        let batch = rebuild_batch(&ids, &ctx);
+        // Re-read so registry edits made during the rebuild are not
+        // overwritten.
         let mut latest = load_registry(&reg_path).map_err(|e| e.to_string())?;
-        for (id, hash) in rebuilt_hashes {
-            if let Some(entry) = latest.iter_mut().find(|item| item.profile_id == id) {
-                entry.shell_sha256 = hash;
-            }
-        }
+        apply_rebuilt(&mut latest, batch.rebuilt);
         save_registry(&reg_path, &latest).map_err(|e| e.to_string())?;
-        Ok(outcomes)
+        Ok(batch.outcomes)
     }).await
       .map_err(|e| format!("Rebuild task failed: {e}"))?
 }

@@ -215,6 +215,8 @@ async function updateApps(ids) {
     return;
   }
   setListBusy(true);
+  // Disabling the buttons below drops focus to <body>; park it on the status.
+  updateStatus.focus();
   setUpdateStatus(`Updating ${ids.length} ${ids.length === 1 ? "app" : "apps"}…`);
   try {
     const outcomes = await invoke("rebuild_outdated_apps", { profileIds: ids });
@@ -227,7 +229,7 @@ async function updateApps(ids) {
     if (failed.length) {
       setUpdateStatus(
         `Updated ${outcomes.length - failed.length}; failed: ${failed
-          .map((o) => `${o.name || o.profile_id} (${o.error})`)
+          .map((o) => `${o.name ?? o.profile_id} (${o.error})`)
           .join("; ")}`,
         true,
       );
@@ -239,11 +241,15 @@ async function updateApps(ids) {
   }
   try {
     await refresh();
+  } catch (err) {
+    setUpdateStatus(`Updated, but the list could not be refreshed: ${err}`, true);
   } finally {
     setListBusy(false);
     renderUpdateBar();
     if (updateBar.hidden) {
       refreshBtn.focus();
+    } else {
+      updateStatus.focus();
     }
   }
 }

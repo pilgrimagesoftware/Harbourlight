@@ -128,6 +128,15 @@ each bundle in place, keeping its name, URL, colour scheme, icon, and profile,
 so saved logins and session data are preserved. Apps created before this
 feature appear as out of date once, until they are rebuilt.
 
+Outdated detection compares only the runtime binary an app was built from, not
+how the app was generated, so a launcher release that changes nothing in the
+runtime does not flag your apps.
+
+On macOS, rebuilt apps are signed again with an ad-hoc signature. macOS may
+therefore ask you to grant permissions again (camera, microphone, location) and
+may prompt for keychain access the first time each rebuilt app runs. Consider
+updating a few apps first before choosing **Update all**.
+
 ## Missing bundles and removing apps
 
 - **Recreate a missing bundle:** if an app bundle or folder is deleted or moved

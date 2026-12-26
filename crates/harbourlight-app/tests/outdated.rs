@@ -1,7 +1,10 @@
 use std::fs;
 use std::path::PathBuf;
 
-use harbourlight_app::outdated::{RebuildContext, file_sha256, is_outdated, rebuild_entry};
+use harbourlight_app::outdated::{
+    MAX_REBUILD_BATCH, RebuildContext, apply_rebuilt, file_sha256, parse_profile_ids,
+    rebuild_batch, rebuild_entry,
+};
 use harbourlight_app::registry::{AppEntry, existing_bundle_icon};
 use harbourlight_config::Theme;
 use url::Url;
@@ -55,15 +58,6 @@ fn fake_bundle(apps: &std::path::Path, name: &str, profile_id: Uuid) -> AppEntry
     fs::write(marker(&path),
               format!(r#"{{"name":"{name}","url":"https://mail.example.com/","profile_id":"{profile_id}"}}"#)).unwrap();
     entry
-}
-
-#[test]
-fn outdated_detection_matches_changed_missing_and_unknown_hashes() {
-    assert!(!is_outdated(true, Some("a"), Some("a")));
-    assert!(is_outdated(true, Some("a"), Some("b")));
-    assert!(is_outdated(true, None, Some("b")));
-    assert!(!is_outdated(false, Some("a"), Some("b")));
-    assert!(!is_outdated(true, Some("a"), None));
 }
 
 #[test]
@@ -127,10 +121,13 @@ fn rebuild_preserves_metadata_and_icon_and_records_hash() {
     let icon_before = fs::read(existing_bundle_icon(&app_path).unwrap()).unwrap();
 
     let apps_root = app_path.parent().unwrap();
-    let rebuilt = rebuild_entry(&entry,
-                                &ctx(&shell, apps_root, std::slice::from_ref(&entry))).unwrap();
+    let real_hash = file_sha256(&shell).unwrap();
+    let registry = std::slice::from_ref(&entry);
+    let context = RebuildContext { shell_sha256: &real_hash,
+                                   ..ctx(&shell, apps_root, registry) };
+    let rebuilt = rebuild_entry(&entry, &context).unwrap();
 
-    assert_eq!(rebuilt.shell_sha256.as_deref(), Some("newhash"));
+    assert_eq!(rebuilt.shell_sha256.as_deref(), Some(real_hash.as_str()));
     assert_eq!((rebuilt.profile_id, &rebuilt.bundle_id, &rebuilt.url, rebuilt.theme),
                (entry.profile_id, &entry.bundle_id, &entry.url, entry.theme));
     assert_eq!(rebuilt.app_path, app_path);
@@ -138,6 +135,11 @@ fn rebuild_preserves_metadata_and_icon_and_records_hash() {
                icon_before);
     let exe = harbourlight_app::registry::generated_app_executable(&app_path);
     assert_eq!(fs::read(exe).unwrap(), b"new-shell");
+
+    // A source hash that no longer matches the copied binary is rejected.
+    let stale = ctx(&shell, apps_root, registry);
+    let err = rebuild_entry(&entry, &stale).unwrap_err();
+    assert!(err.contains("changed while rebuilding"), "{err}");
 }
 
 #[test]
@@ -287,4 +289,52 @@ fn hash_cache_reuses_result_until_mtime_or_len_changes() {
     fs::write(&file, b"three").unwrap();
     assert_ne!(cache.sha256(&file).unwrap(), second);
     assert_eq!(cache.computations(), 3);
+}
+
+#[test]
+fn parse_profile_ids_dedupes_in_order_and_rejects_bad_input() {
+    let (a, b) = (Uuid::new_v4(), Uuid::new_v4());
+    let raw = [a, b, a].map(|id| id.to_string());
+    assert_eq!(parse_profile_ids(&raw).unwrap(), vec![a, b]);
+    assert!(parse_profile_ids(&["nope".to_owned()]).is_err());
+}
+
+#[test]
+fn parse_profile_ids_caps_batch_size_before_deduping() {
+    let raw = vec![Uuid::nil().to_string(); MAX_REBUILD_BATCH + 1];
+    assert!(parse_profile_ids(&raw).unwrap_err().contains("Too many"));
+    assert_eq!(parse_profile_ids(&raw[..MAX_REBUILD_BATCH]).unwrap().len(),
+               1);
+}
+
+#[test]
+fn rebuild_batch_reports_unknown_ids_without_a_name_and_continues() {
+    let dir = scratch("batch");
+    let shell = dir.join("shell");
+    fs::write(&shell, b"x").unwrap();
+    let apps = dir.join("apps");
+    fs::create_dir_all(&apps).unwrap();
+    let known = fake_bundle(&apps, "Mail", Uuid::new_v4());
+    let unknown = Uuid::new_v4();
+    let registry = [known.clone()];
+    let batch = rebuild_batch(&[unknown, known.profile_id], &ctx(&shell, &apps, &registry));
+    assert_eq!(batch.outcomes[0].name, None);
+    assert!(batch.outcomes[0].error
+                             .as_deref()
+                             .unwrap()
+                             .contains("not found"));
+    assert_eq!(batch.outcomes[1].name.as_deref(), Some("Mail"));
+    assert!(batch.outcomes[1].error.is_some()
+            != batch.rebuilt.iter().any(|(id, _)| *id == known.profile_id));
+}
+
+#[test]
+fn apply_rebuilt_updates_only_rebuilt_entries() {
+    let mut entries = vec![entry_at(PathBuf::from("/a"), "A"),
+                           entry_at(PathBuf::from("/b"), "B")];
+    let id = entries[0].profile_id;
+    apply_rebuilt(&mut entries,
+                  vec![(id, Some("h".to_owned())), (Uuid::new_v4(), None)]);
+    assert_eq!(entries[0].shell_sha256.as_deref(), Some("h"));
+    assert_eq!(entries[1].shell_sha256, None);
 }

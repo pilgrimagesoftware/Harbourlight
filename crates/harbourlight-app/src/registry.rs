@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use harbourlight_config::Theme;
+use harbourlight_gen::sanitize_app_file_name;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use url::Url;
@@ -16,7 +17,6 @@ use crate::constants::{
     APPS_REGISTRY_FILE, BUNDLE_RESOURCES_DIR, DATA_ROOT_DIR, DEFAULT_APPS_SUBDIR, SETTINGS_FILE,
     SHELL_BIN_UNIX, SHELL_BIN_WINDOWS,
 };
-use crate::outdated::is_outdated;
 
 fn default_auto_check_updates() -> bool {
     true
@@ -132,7 +132,8 @@ pub struct AppSummary {
 }
 
 impl AppEntry {
-    /// Summary with `outdated` unset (no bundled shell hash to compare).
+    /// Summary with `outdated` always `false`: no bundled shell hash is
+    /// supplied, so there is nothing to compare against.
     pub fn into_summary(self) -> AppSummary {
         self.into_summary_with(None)
     }
@@ -149,6 +150,25 @@ impl AppEntry {
                      theme: self.theme,
                      exists,
                      outdated }
+    }
+}
+
+/// An app is outdated when its bundle exists and was not built from the
+/// current shell. Entries without a recorded hash (created before hashes were
+/// tracked) count as outdated, since their shell version is unknown. The check
+/// tracks the runtime shell binary only, not generator output.
+pub fn is_outdated(bundle_exists: bool, recorded: Option<&str>, current: Option<&str>) -> bool {
+    bundle_exists && current.is_some_and(|current| recorded != Some(current))
+}
+
+/// Where the host platform places a bundle for `name` inside `output_dir`.
+pub fn planned_app_path(output_dir: &Path, name: &str) -> PathBuf {
+    let stem = sanitize_app_file_name(name);
+    if cfg!(target_os = "macos") {
+        output_dir.join(format!("{stem}.app"))
+    }
+    else {
+        output_dir.join(stem)
     }
 }
 
