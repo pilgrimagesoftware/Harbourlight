@@ -149,6 +149,8 @@ pub enum RegistryError {
     ShellNotFound,
     #[error("app not found in registry: {0}")]
     NotFound(Uuid),
+    #[error("app bundle already exists at {0}")]
+    AlreadyExists(PathBuf),
     #[error("invalid update check frequency '{0}' (expected daily, weekly, or monthly)")]
     InvalidUpdateFrequency(String),
 }
@@ -262,6 +264,23 @@ pub fn generated_app_executable(app_path: &Path) -> PathBuf {
     else {
         app_path.join(SHELL_BIN_UNIX)
     }
+}
+
+/// Return an error when `app_path` already exists on disk so recreation never
+/// overwrites an existing app bundle or folder.
+pub fn ensure_bundle_missing(app_path: &Path) -> Result<(), RegistryError> {
+    if app_path.exists() {
+        return Err(RegistryError::AlreadyExists(app_path.to_path_buf()));
+    }
+    Ok(())
+}
+
+/// Choose the output directory for recreating a missing bundle, reusing its
+/// original parent directory when present or falling back to `fallback_dir`.
+pub fn plan_recreate_output_dir(app_path: &Path, fallback_dir: &Path) -> PathBuf {
+    app_path.parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .map_or_else(|| fallback_dir.to_path_buf(), Path::to_path_buf)
 }
 
 /// Locate the existing icon stored inside a generated app bundle or folder.
