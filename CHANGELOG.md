@@ -1,3 +1,12 @@
+## [0.8.2] - 2026-12-26
+
+### 🐛 Bug Fixes
+
+- *(app,gen)* Enable Report Issue ACL and default bundle icons
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* Merge master into develop after v0.8.1
 ## [0.8.1] - 2026-12-26
 
 ### 🐛 Bug Fixes
