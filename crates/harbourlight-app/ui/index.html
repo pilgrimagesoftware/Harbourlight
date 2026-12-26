@@ -167,6 +167,20 @@
       </form>
     </dialog>
 
+    <dialog id="confirm-remove-dialog" class="confirm-dialog" aria-labelledby="remove-heading">
+      <h2 id="remove-heading">Remove web app?</h2>
+      <p id="remove-message" class="confirm-message"></p>
+      <code id="remove-path" class="remove-path" hidden></code>
+      <p class="field-hint">
+        Saved logins and session data in the app’s profile directory are not deleted.
+      </p>
+      <div class="form-actions">
+        <button type="button" id="confirm-remove-btn" class="btn danger">Remove</button>
+        <button type="button" id="cancel-remove-btn" class="btn ghost">Cancel</button>
+      </div>
+      <p id="remove-status" class="status" role="status" aria-live="polite"></p>
+    </dialog>
+
     <dialog id="report-issue-dialog" class="report-dialog" aria-labelledby="report-heading">
       <h2 id="report-heading">Report Issue</h2>
       <form id="report-form">

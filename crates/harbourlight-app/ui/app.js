@@ -20,6 +20,13 @@ const editThemeSelect = document.getElementById("edit-theme");
 const saveEditBtn = document.getElementById("save-edit-btn");
 const cancelEditBtn = document.getElementById("cancel-edit-btn");
 const editStatusEl = document.getElementById("edit-status");
+const removeDialog = document.getElementById("confirm-remove-dialog");
+const removeHeading = document.getElementById("remove-heading");
+const removeMessage = document.getElementById("remove-message");
+const removePathEl = document.getElementById("remove-path");
+const confirmRemoveBtn = document.getElementById("confirm-remove-btn");
+const cancelRemoveBtn = document.getElementById("cancel-remove-btn");
+const removeStatusEl = document.getElementById("remove-status");
 const statusEl = document.getElementById("form-status");
 const listEl = document.getElementById("apps-list");
 const refreshBtn = document.getElementById("refresh-btn");
@@ -41,6 +48,49 @@ const dismissUpdateBtn = document.getElementById("dismiss-update-btn");
 let latestReleaseUrl = "";
 let latestUpgradeCommand = "";
 let editingProfileId = null;
+let removingApp = null;
+let removingInProgress = false;
+
+function setRemoveStatus(message, isError = false) {
+  removeStatusEl.textContent = message;
+  removeStatusEl.className = isError ? "status error" : "status";
+}
+
+function closeRemoveDialog(force = false) {
+  if (removingInProgress && !force) {
+    return;
+  }
+  removingApp = null;
+  setRemoveStatus("");
+  confirmRemoveBtn.disabled = false;
+  cancelRemoveBtn.disabled = false;
+  confirmRemoveBtn.textContent = "Remove";
+  if (removeDialog.open) {
+    removeDialog.close();
+  }
+}
+
+function openRemoveDialog(app) {
+  removingApp = app;
+  removeHeading.textContent = `Remove “${app.name}”?`;
+  if (app.exists) {
+    removeMessage.textContent =
+      "This removes the entry from Harbourlight and deletes the app bundle from disk.";
+    removePathEl.textContent = app.app_path;
+    removePathEl.hidden = false;
+  } else {
+    removeMessage.textContent =
+      "This removes the entry from Harbourlight. The app bundle is already missing from disk.";
+    removePathEl.textContent = "";
+    removePathEl.hidden = true;
+  }
+  setRemoveStatus("");
+  confirmRemoveBtn.disabled = false;
+  cancelRemoveBtn.disabled = false;
+  confirmRemoveBtn.textContent = "Remove";
+  removeDialog.showModal();
+  cancelRemoveBtn.focus();
+}
 
 function setEditStatus(message, isError = false) {
   editStatusEl.textContent = message;
@@ -158,26 +208,49 @@ function renderApps(apps) {
     if (!app.exists) {
       const missing = document.createElement("p");
       missing.className = "app-missing";
-      missing.textContent = "Bundle not found on disk — you can remove this entry.";
+      missing.textContent =
+        "Bundle not found on disk — you can recreate it or remove this entry.";
       meta.appendChild(missing);
     }
 
     const actions = document.createElement("div");
     actions.className = "app-actions";
 
-    const launchBtn = document.createElement("button");
-    launchBtn.type = "button";
-    launchBtn.className = "btn primary";
-    launchBtn.textContent = "Launch";
-    launchBtn.disabled = !app.exists;
-    launchBtn.addEventListener("click", async () => {
-      try {
-        await invoke("launch_app", { profileId: app.profile_id });
-        setStatus(`Launched ${app.name}.`);
-      } catch (err) {
-        setStatus(String(err), true);
-      }
-    });
+    if (app.exists) {
+      const launchBtn = document.createElement("button");
+      launchBtn.type = "button";
+      launchBtn.className = "btn primary";
+      launchBtn.textContent = "Launch";
+      launchBtn.addEventListener("click", async () => {
+        try {
+          await invoke("launch_app", { profileId: app.profile_id });
+          setStatus(`Launched ${app.name}.`);
+        } catch (err) {
+          setStatus(String(err), true);
+        }
+      });
+      actions.appendChild(launchBtn);
+    } else {
+      const recreateBtn = document.createElement("button");
+      recreateBtn.type = "button";
+      recreateBtn.className = "btn primary";
+      recreateBtn.textContent = "Recreate";
+      recreateBtn.addEventListener("click", async () => {
+        recreateBtn.disabled = true;
+        recreateBtn.textContent = "Recreating…";
+        setStatus(`Recreating ${app.name}…`);
+        try {
+          const recreated = await invoke("recreate_app", { profileId: app.profile_id });
+          setStatus(`Recreated ${recreated.name}.`);
+          await refresh();
+        } catch (err) {
+          setStatus(String(err), true);
+          recreateBtn.disabled = false;
+          recreateBtn.textContent = "Recreate";
+        }
+      });
+      actions.appendChild(recreateBtn);
+    }
 
     const editBtn = document.createElement("button");
     editBtn.type = "button";
@@ -189,20 +262,9 @@ function renderApps(apps) {
     deleteBtn.type = "button";
     deleteBtn.className = "btn danger";
     deleteBtn.textContent = "Remove";
-    deleteBtn.addEventListener("click", async () => {
-      try {
-        await invoke("delete_app", { profileId: app.profile_id });
-        if (editingProfileId === app.profile_id) {
-          closeEditDialog();
-        }
-        setStatus(`Removed ${app.name}.`);
-        await refresh();
-      } catch (err) {
-        setStatus(String(err), true);
-      }
-    });
+    deleteBtn.addEventListener("click", () => openRemoveDialog(app));
 
-    actions.append(launchBtn, editBtn, deleteBtn);
+    actions.append(editBtn, deleteBtn);
     card.append(meta, actions);
     listEl.appendChild(card);
   }
@@ -224,6 +286,41 @@ cancelEditBtn.addEventListener("click", () => {
 editDialog.addEventListener("cancel", (event) => {
   event.preventDefault();
   closeEditDialog();
+});
+
+cancelRemoveBtn.addEventListener("click", () => closeRemoveDialog());
+
+removeDialog.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  closeRemoveDialog();
+});
+
+confirmRemoveBtn.addEventListener("click", async () => {
+  if (!removingApp || removingInProgress) {
+    return;
+  }
+  const target = removingApp;
+  removingInProgress = true;
+  confirmRemoveBtn.disabled = true;
+  cancelRemoveBtn.disabled = true;
+  confirmRemoveBtn.textContent = "Removing…";
+  setRemoveStatus(`Removing ${target.name}…`);
+  try {
+    await invoke("delete_app", { profileId: target.profile_id });
+    if (editingProfileId === target.profile_id) {
+      closeEditDialog();
+    }
+    removingInProgress = false;
+    closeRemoveDialog(true);
+    setStatus(`Removed ${target.name}.`);
+    await refresh();
+  } catch (err) {
+    removingInProgress = false;
+    confirmRemoveBtn.disabled = false;
+    cancelRemoveBtn.disabled = false;
+    confirmRemoveBtn.textContent = "Remove";
+    setRemoveStatus(String(err), true);
+  }
 });
 
 useFaviconInput.addEventListener("change", () => {

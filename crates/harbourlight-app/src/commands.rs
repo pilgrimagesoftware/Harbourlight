@@ -21,8 +21,9 @@ use crate::issue_report::{
 use crate::presets::{self, AppPreset};
 use crate::registry::{
     AppEntry, AppSummary, RegistryError, UpdateFrequency, UpdatePreferences, default_apps_dir,
-    existing_bundle_icon, generated_app_executable, load_registry, load_settings,
-    locate_shell_binary, registry_path, save_registry, save_settings, settings_path,
+    ensure_bundle_missing, existing_bundle_icon, generated_app_executable, load_registry,
+    load_settings, locate_shell_binary, plan_recreate_output_dir, registry_path, save_registry,
+    save_settings, settings_path,
 };
 use crate::updates::{
     UpdateStatus, check_for_updates_default, current_epoch_secs, is_check_due,
@@ -332,6 +333,44 @@ pub async fn update_app(app: AppHandle, profile_id: String, name: String, url: S
     entries[idx] = updated.clone();
     entries.sort_by_key(|item| item.name.to_ascii_lowercase());
     save_registry(&reg_path, &entries).map_err(|e| e.to_string())?;
+
+    Ok(updated.into_summary())
+}
+
+#[tauri::command]
+pub async fn recreate_app(app: AppHandle, profile_id: String) -> Result<AppSummary, String> {
+    let id = Uuid::parse_str(&profile_id).map_err(|e| format!("Invalid profile ID: {e}"))?;
+    let reg_path = resolve_registry_path(&app)?;
+    let mut entries = load_registry(&reg_path).map_err(|e| e.to_string())?;
+    let idx = entries.iter()
+                     .position(|item| item.profile_id == id)
+                     .ok_or_else(|| RegistryError::NotFound(id).to_string())?;
+    let existing = entries[idx].clone();
+    ensure_bundle_missing(&existing.app_path).map_err(|e| e.to_string())?;
+
+    let shell_bin = resolve_shell_binary()?;
+    let fallback_dir = resolve_default_apps_dir(&app)?;
+    let output_dir = plan_recreate_output_dir(&existing.app_path, &fallback_dir);
+
+    let opts = GenOptions { name: existing.name.clone(),
+                            url: existing.url.clone(),
+                            shell_bin,
+                            output_dir,
+                            icon: None,
+                            blocklists: None,
+                            bundle_id: Some(existing.bundle_id.clone()),
+                            profile_id: Some(existing.profile_id),
+                            theme: existing.theme,
+                            sign: cfg!(target_os = "macos"),
+                            overwrite: false };
+    let app_path = generate_app(&opts, TargetPlatform::host()).map_err(|e| e.to_string())?;
+
+    let updated = AppEntry { app_path,
+                             ..existing };
+    if updated.app_path != entries[idx].app_path {
+        entries[idx] = updated.clone();
+        save_registry(&reg_path, &entries).map_err(|e| e.to_string())?;
+    }
 
     Ok(updated.into_summary())
 }
