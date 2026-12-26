@@ -4,6 +4,7 @@ mod commands;
 pub mod constants;
 pub mod favicon;
 pub mod issue_report;
+pub mod outdated;
 pub mod presets;
 pub mod registry;
 pub mod updates;
@@ -74,7 +75,8 @@ pub fn run() {
                                                                       commands::update_app,
                                                                       commands::recreate_app,
                                                                       commands::launch_app,
-                                                                      commands::delete_app,])
+                                                                      commands::delete_app,
+                                                                      commands::rebuild_outdated_apps,])
                              .run(tauri::generate_context!())
                              .expect("error while running Harbourlight");
 }

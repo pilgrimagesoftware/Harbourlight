@@ -16,6 +16,7 @@ use crate::constants::{
     APPS_REGISTRY_FILE, BUNDLE_RESOURCES_DIR, DATA_ROOT_DIR, DEFAULT_APPS_SUBDIR, SETTINGS_FILE,
     SHELL_BIN_UNIX, SHELL_BIN_WINDOWS,
 };
+use crate::outdated::is_outdated;
 
 fn default_auto_check_updates() -> bool {
     true
@@ -105,13 +106,16 @@ impl AppSettings {
 /// A generated web app tracked by the desktop launcher.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppEntry {
-    pub profile_id: Uuid,
-    pub name:       String,
-    pub url:        Url,
-    pub bundle_id:  String,
-    pub app_path:   PathBuf,
+    pub profile_id:   Uuid,
+    pub name:         String,
+    pub url:          Url,
+    pub bundle_id:    String,
+    pub app_path:     PathBuf,
     #[serde(default)]
-    pub theme:      Theme,
+    pub theme:        Theme,
+    /// SHA-256 of the `harbourlight-shell` this bundle was built from.
+    #[serde(default)]
+    pub shell_sha256: Option<String>,
 }
 
 /// View of an `AppEntry` returned to the UI with live existence status.
@@ -124,18 +128,27 @@ pub struct AppSummary {
     pub app_path:   PathBuf,
     pub theme:      Theme,
     pub exists:     bool,
+    pub outdated:   bool,
 }
 
 impl AppEntry {
+    /// Summary with `outdated` unset (no bundled shell hash to compare).
     pub fn into_summary(self) -> AppSummary {
+        self.into_summary_with(None)
+    }
+
+    /// Summary comparing the recorded shell hash with `current_shell_sha256`.
+    pub fn into_summary_with(self, current_shell_sha256: Option<&str>) -> AppSummary {
         let exists = self.app_path.exists();
+        let outdated = is_outdated(exists, self.shell_sha256.as_deref(), current_shell_sha256);
         AppSummary { profile_id: self.profile_id,
                      name: self.name,
                      url: self.url,
                      bundle_id: self.bundle_id,
                      app_path: self.app_path,
                      theme: self.theme,
-                     exists }
+                     exists,
+                     outdated }
     }
 }
 

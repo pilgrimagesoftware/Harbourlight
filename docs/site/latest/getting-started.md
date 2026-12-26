@@ -118,6 +118,16 @@ and its preset dropdown are always dedicated to creating new apps):
 - Click **Cancel** or press **Escape** at any time to close the dialog without
   changes.
 
+## Updating outdated apps
+
+Each generated app embeds a copy of the Harbourlight runtime. When the launcher
+ships a newer runtime, apps built with an older one show **Out of date** in
+**Your apps**, and an update bar appears above the list. Tick the apps you want
+and choose **Update selected**, or choose **Update all**. Harbourlight rebuilds
+each bundle in place, keeping its name, URL, colour scheme, icon, and profile,
+so saved logins and session data are preserved. Apps created before this
+feature appear as out of date once, until they are rebuilt.
+
 ## Missing bundles and removing apps
 
 - **Recreate a missing bundle:** if an app bundle or folder is deleted or moved

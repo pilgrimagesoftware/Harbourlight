@@ -29,6 +29,13 @@ const cancelRemoveBtn = document.getElementById("cancel-remove-btn");
 const removeStatusEl = document.getElementById("remove-status");
 const statusEl = document.getElementById("form-status");
 const listEl = document.getElementById("apps-list");
+const updateBar = document.getElementById("update-bar");
+const updateCount = document.getElementById("update-count");
+const updateSelectedBtn = document.getElementById("update-selected-btn");
+const updateAllBtn = document.getElementById("update-all-btn");
+const updateStatus = document.getElementById("update-status");
+const selectedForUpdate = new Set();
+let outdatedIds = [];
 const refreshBtn = document.getElementById("refresh-btn");
 const outputDirEl = document.getElementById("output-dir");
 const checkUpdatesBtn = document.getElementById("check-updates-btn");
@@ -178,8 +185,81 @@ function setStatus(message, isError = false) {
   statusEl.className = isError ? "status error" : "status";
 }
 
+function setUpdateStatus(message, isError = false) {
+  updateStatus.textContent = message;
+  updateStatus.className = isError ? "status update-status error" : "status update-status";
+}
+
+function renderUpdateBar() {
+  updateBar.hidden = outdatedIds.length === 0;
+  const n = outdatedIds.length;
+  updateCount.textContent = `${n} ${n === 1 ? "app is" : "apps are"} out of date.`;
+  updateSelectedBtn.disabled = selectedForUpdate.size === 0;
+  updateSelectedBtn.textContent = selectedForUpdate.size
+    ? `Update selected (${selectedForUpdate.size})`
+    : "Update selected";
+}
+
+function setListBusy(busy) {
+  const controls = document.querySelectorAll(
+    "#apps-list button, #apps-list input, #update-bar button, #refresh-btn",
+  );
+  for (const el of controls) {
+    el.disabled = busy;
+  }
+  listEl.setAttribute("aria-busy", String(busy));
+}
+
+async function updateApps(ids) {
+  if (!ids.length) {
+    return;
+  }
+  setListBusy(true);
+  setUpdateStatus(`Updating ${ids.length} ${ids.length === 1 ? "app" : "apps"}…`);
+  try {
+    const outcomes = await invoke("rebuild_outdated_apps", { profileIds: ids });
+    const failed = outcomes.filter((o) => o.error);
+    for (const o of outcomes) {
+      if (!o.error) {
+        selectedForUpdate.delete(o.profile_id);
+      }
+    }
+    if (failed.length) {
+      setUpdateStatus(
+        `Updated ${outcomes.length - failed.length}; failed: ${failed
+          .map((o) => `${o.name || o.profile_id} (${o.error})`)
+          .join("; ")}`,
+        true,
+      );
+    } else {
+      setUpdateStatus(`Updated ${outcomes.length} ${outcomes.length === 1 ? "app" : "apps"}.`);
+    }
+  } catch (err) {
+    setUpdateStatus(String(err), true);
+  }
+  try {
+    await refresh();
+  } finally {
+    setListBusy(false);
+    renderUpdateBar();
+    if (updateBar.hidden) {
+      refreshBtn.focus();
+    }
+  }
+}
+
+updateSelectedBtn.addEventListener("click", () => updateApps([...selectedForUpdate]));
+updateAllBtn.addEventListener("click", () => updateApps([...outdatedIds]));
+
 function renderApps(apps) {
   listEl.innerHTML = "";
+  outdatedIds = apps.filter((a) => a.outdated).map((a) => a.profile_id);
+  for (const id of [...selectedForUpdate]) {
+    if (!outdatedIds.includes(id)) {
+      selectedForUpdate.delete(id);
+    }
+  }
+  renderUpdateBar();
   if (!apps.length) {
     const empty = document.createElement("div");
     empty.className = "empty";
@@ -205,6 +285,13 @@ function renderApps(apps) {
     url.textContent = app.url;
 
     meta.append(title, url);
+    if (app.outdated) {
+      const badge = document.createElement("p");
+      badge.className = "app-outdated";
+      badge.id = `outdated-${app.profile_id}`;
+      badge.textContent = "Out of date — rebuild to use the latest runtime.";
+      meta.appendChild(badge);
+    }
     if (!app.exists) {
       const missing = document.createElement("p");
       missing.className = "app-missing";
@@ -265,6 +352,23 @@ function renderApps(apps) {
     deleteBtn.addEventListener("click", () => openRemoveDialog(app));
 
     actions.append(editBtn, deleteBtn);
+    if (app.outdated) {
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.className = "app-select";
+      box.setAttribute("aria-label", `Select ${app.name} for update`);
+      box.setAttribute("aria-describedby", `outdated-${app.profile_id}`);
+      box.checked = selectedForUpdate.has(app.profile_id);
+      box.addEventListener("change", () => {
+        if (box.checked) {
+          selectedForUpdate.add(app.profile_id);
+        } else {
+          selectedForUpdate.delete(app.profile_id);
+        }
+        renderUpdateBar();
+      });
+      card.append(box);
+    }
     card.append(meta, actions);
     listEl.appendChild(card);
   }
