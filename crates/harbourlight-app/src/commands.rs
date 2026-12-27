@@ -10,7 +10,9 @@ use tauri::{AppHandle, Manager};
 use url::Url;
 use uuid::Uuid;
 
-use crate::favicon::{FaviconFile, fetch_site_favicon, preserved_or_default_icon};
+use crate::favicon::{
+    FaviconFile, default_icon_file, fetch_site_favicon, preserved_or_default_icon,
+};
 use crate::issue_report::{
     ISSUE_REPO_SLUG, IssueKind, IssueReportContext, IssueReportResult, current_diagnostics,
     is_gh_ready, open_issue_url as open_issue_url_impl,
@@ -215,7 +217,7 @@ async fn resolve_icon(parsed_url: &Url, icon_path: Option<String>, use_favicon: 
     }
     let temp = match preserve_from {
         Some(app_path) => preserved_or_default_icon(app_path)?,
-        None => crate::favicon::default_app_icon().map_err(|e| format!("Failed to load default icon: {e}"))?,
+        None => default_icon_file()?,
     };
     let path = temp.path().to_path_buf();
     Ok((Some(temp), Some(path)))

@@ -34,6 +34,12 @@ const updateCount = document.getElementById("update-count");
 const updateSelectedBtn = document.getElementById("update-selected-btn");
 const updateAllBtn = document.getElementById("update-all-btn");
 const updateStatus = document.getElementById("update-status");
+const updateDialog = document.getElementById("confirm-update-dialog");
+const updateDialogMessage = document.getElementById("update-dialog-message");
+const cancelUpdateBtn = document.getElementById("cancel-update-btn");
+// Mirrors MAX_REBUILD_BATCH in src/outdated.rs.
+const UPDATE_BATCH_SIZE = 256;
+const MAX_FAILURES_LISTED = 3;
 const selectedForUpdate = new Set();
 let outdatedIds = [];
 const refreshBtn = document.getElementById("refresh-btn");
@@ -210,29 +216,47 @@ function setListBusy(busy) {
   listEl.setAttribute("aria-busy", String(busy));
 }
 
+function summariseOutcomes(outcomes) {
+  const failed = outcomes.filter((o) => o.error);
+  const updated = outcomes.length - failed.length;
+  const lines = [`Updated ${updated}; ${failed.length} failed:`];
+  for (const o of failed.slice(0, MAX_FAILURES_LISTED)) {
+    lines.push(`• ${o.name ?? o.profile_id}: ${o.error}`);
+  }
+  if (failed.length > MAX_FAILURES_LISTED) {
+    lines.push(`…and ${failed.length - MAX_FAILURES_LISTED} more.`);
+  }
+  return lines.join("\n");
+}
+
+async function rebuildInChunks(ids) {
+  const outcomes = [];
+  for (let i = 0; i < ids.length; i += UPDATE_BATCH_SIZE) {
+    const chunk = ids.slice(i, i + UPDATE_BATCH_SIZE);
+    outcomes.push(...(await invoke("rebuild_outdated_apps", { profileIds: chunk })));
+  }
+  return outcomes;
+}
+
 async function updateApps(ids) {
   if (!ids.length) {
     return;
   }
+  let failedAny = false;
   setListBusy(true);
   // Disabling the buttons below drops focus to <body>; park it on the status.
   updateStatus.focus();
   setUpdateStatus(`Updating ${ids.length} ${ids.length === 1 ? "app" : "apps"}…`);
   try {
-    const outcomes = await invoke("rebuild_outdated_apps", { profileIds: ids });
-    const failed = outcomes.filter((o) => o.error);
+    const outcomes = await rebuildInChunks(ids);
     for (const o of outcomes) {
       if (!o.error) {
         selectedForUpdate.delete(o.profile_id);
       }
     }
-    if (failed.length) {
-      setUpdateStatus(
-        `Updated ${outcomes.length - failed.length}; failed: ${failed
-          .map((o) => `${o.name ?? o.profile_id} (${o.error})`)
-          .join("; ")}`,
-        true,
-      );
+    failedAny = outcomes.some((o) => o.error);
+    if (failedAny) {
+      setUpdateStatus(summariseOutcomes(outcomes), true);
     } else {
       setUpdateStatus(`Updated ${outcomes.length} ${outcomes.length === 1 ? "app" : "apps"}.`);
     }
@@ -246,16 +270,39 @@ async function updateApps(ids) {
   } finally {
     setListBusy(false);
     renderUpdateBar();
+    const firstBarButton = updateBar.querySelector("button:not(:disabled)");
     if (updateBar.hidden) {
       refreshBtn.focus();
+    } else if (failedAny && firstBarButton) {
+      firstBarButton.focus();
     } else {
       updateStatus.focus();
     }
   }
 }
 
+function confirmUpdateAll(count) {
+  updateDialogMessage.textContent =
+    `Rebuild ${count} apps in place? Each keeps its name, URL, icon and saved logins.`;
+  return new Promise((resolve) => {
+    updateDialog.addEventListener("close", () => resolve(updateDialog.returnValue === "confirm"), {
+      once: true,
+    });
+    updateDialog.returnValue = "";
+    updateDialog.showModal();
+    cancelUpdateBtn.focus();
+  });
+}
+
 updateSelectedBtn.addEventListener("click", () => updateApps([...selectedForUpdate]));
-updateAllBtn.addEventListener("click", () => updateApps([...outdatedIds]));
+updateAllBtn.addEventListener("click", async () => {
+  const ids = [...outdatedIds];
+  if (ids.length > 1 && !(await confirmUpdateAll(ids.length))) {
+    updateAllBtn.focus();
+    return;
+  }
+  updateApps(ids);
+});
 
 function renderApps(apps) {
   listEl.innerHTML = "";
