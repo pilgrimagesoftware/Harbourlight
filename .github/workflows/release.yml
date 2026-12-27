@@ -107,12 +107,14 @@ jobs:
     permissions:
       contents: read
     env:
-      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
       TAG: ${{ inputs.tag != '' && inputs.tag || github.ref_name }}
     steps:
       - name: Check token
         id: gate
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
         run: |
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
           if [ -z "$WINGET_TOKEN" ]; then
             echo "::notice::WINGET_TOKEN is not set; skipping WinGet submission"
             echo "enabled=false" >> "$GITHUB_OUTPUT"
@@ -125,6 +127,7 @@ jobs:
         uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # v2
         with:
           identifier: PilgrimageSoftware.Harbourlight
-          version: ${{ env.TAG }}
+          version: ${{ steps.gate.outputs.version }}
+          release-tag: ${{ env.TAG }}
           installers-regex: 'x86_64-pc-windows-msvc\.zip$'
-          token: ${{ env.WINGET_TOKEN }}
+          token: ${{ secrets.WINGET_TOKEN }}
