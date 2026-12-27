@@ -384,6 +384,7 @@ select:focus {
   border-radius: 8px;
   padding: 12px 14px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -391,6 +392,7 @@ select:focus {
 }
 
 .app-meta {
+  flex: 1 1 160px;
   min-width: 0;
 }
 
@@ -519,4 +521,44 @@ select:focus {
   .layout {
     grid-template-columns: 1fr;
   }
+}
+
+.update-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 12px;
+}
+
+.update-bar span {
+  flex: 1;
+}
+
+.app-outdated {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--muted, inherit);
+}
+
+.app-select {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+}
+
+.update-status {
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.update-status:focus {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.update-status:empty {
+  display: none;
 }

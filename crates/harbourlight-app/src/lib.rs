@@ -4,6 +4,8 @@ mod commands;
 pub mod constants;
 pub mod favicon;
 pub mod issue_report;
+mod lock;
+pub mod outdated;
 pub mod presets;
 pub mod registry;
 pub mod updates;
@@ -58,6 +60,7 @@ pub fn run() {
                                      let _ = window.emit("open-report-issue", ());
                                  }
                              })
+                             .manage(lock::RegistryLock::default())
                              .invoke_handler(tauri::generate_handler![commands::default_output_dir,
                                                                       commands::get_theme,
                                                                       commands::set_theme,
@@ -74,7 +77,8 @@ pub fn run() {
                                                                       commands::update_app,
                                                                       commands::recreate_app,
                                                                       commands::launch_app,
-                                                                      commands::delete_app,])
+                                                                      commands::delete_app,
+                                                                      commands::rebuild_outdated_apps,])
                              .run(tauri::generate_context!())
                              .expect("error while running Harbourlight");
 }

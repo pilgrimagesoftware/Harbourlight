@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use harbourlight_config::Theme;
+use harbourlight_gen::sanitize_app_file_name;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use url::Url;
@@ -105,13 +106,16 @@ impl AppSettings {
 /// A generated web app tracked by the desktop launcher.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppEntry {
-    pub profile_id: Uuid,
-    pub name:       String,
-    pub url:        Url,
-    pub bundle_id:  String,
-    pub app_path:   PathBuf,
+    pub profile_id:   Uuid,
+    pub name:         String,
+    pub url:          Url,
+    pub bundle_id:    String,
+    pub app_path:     PathBuf,
     #[serde(default)]
-    pub theme:      Theme,
+    pub theme:        Theme,
+    /// SHA-256 of the `harbourlight-shell` this bundle was built from.
+    #[serde(default)]
+    pub shell_sha256: Option<String>,
 }
 
 /// View of an `AppEntry` returned to the UI with live existence status.
@@ -124,18 +128,47 @@ pub struct AppSummary {
     pub app_path:   PathBuf,
     pub theme:      Theme,
     pub exists:     bool,
+    pub outdated:   bool,
 }
 
 impl AppEntry {
+    /// Summary with `outdated` always `false`: no bundled shell hash is
+    /// supplied, so there is nothing to compare against.
     pub fn into_summary(self) -> AppSummary {
+        self.into_summary_with(None)
+    }
+
+    /// Summary comparing the recorded shell hash with `current_shell_sha256`.
+    pub fn into_summary_with(self, current_shell_sha256: Option<&str>) -> AppSummary {
         let exists = self.app_path.exists();
+        let outdated = is_outdated(exists, self.shell_sha256.as_deref(), current_shell_sha256);
         AppSummary { profile_id: self.profile_id,
                      name: self.name,
                      url: self.url,
                      bundle_id: self.bundle_id,
                      app_path: self.app_path,
                      theme: self.theme,
-                     exists }
+                     exists,
+                     outdated }
+    }
+}
+
+/// An app is outdated when its bundle exists and was not built from the
+/// current shell. Entries without a recorded hash (created before hashes were
+/// tracked) count as outdated, since their shell version is unknown. The check
+/// tracks the runtime shell binary only, not generator output.
+pub fn is_outdated(bundle_exists: bool, recorded: Option<&str>, current: Option<&str>) -> bool {
+    bundle_exists && current.is_some_and(|current| recorded != Some(current))
+}
+
+/// Where the host platform places a bundle for `name` inside `output_dir`.
+pub fn planned_app_path(output_dir: &Path, name: &str) -> PathBuf {
+    let stem = sanitize_app_file_name(name);
+    if cfg!(target_os = "macos") {
+        output_dir.join(format!("{stem}.app"))
+    }
+    else {
+        output_dir.join(stem)
     }
 }
 

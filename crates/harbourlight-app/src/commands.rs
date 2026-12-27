@@ -5,25 +5,30 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use harbourlight_config::Theme;
-use harbourlight_gen::{
-    GenOptions, TargetPlatform, derive_bundle_id, generate_app, sanitize_app_file_name,
-};
+use harbourlight_gen::{GenOptions, TargetPlatform, derive_bundle_id, generate_app};
 use tauri::{AppHandle, Manager};
 use url::Url;
 use uuid::Uuid;
 
-use crate::favicon::{FaviconFile, default_app_icon, fetch_site_favicon};
+use crate::favicon::{
+    FaviconFile, default_icon_file, fetch_site_favicon, preserved_or_default_icon,
+};
 use crate::issue_report::{
     ISSUE_REPO_SLUG, IssueKind, IssueReportContext, IssueReportResult, current_diagnostics,
     is_gh_ready, open_issue_url as open_issue_url_impl,
     submit_issue_report as submit_issue_report_impl,
 };
+use crate::lock::RegistryLock;
+use crate::outdated::{
+    RebuildContext, RebuildOutcome, apply_rebuilt, cached_shell_sha256, current_shell_hash,
+    parse_profile_ids, rebuild_batch, rebuild_options, resolve_shell_binary,
+};
 use crate::presets::{self, AppPreset};
 use crate::registry::{
     AppEntry, AppSummary, RegistryError, UpdateFrequency, UpdatePreferences, default_apps_dir,
-    ensure_bundle_missing, existing_bundle_icon, generated_app_executable, load_registry,
-    load_settings, locate_shell_binary, plan_recreate_output_dir, registry_path, save_registry,
-    save_settings, settings_path,
+    ensure_bundle_missing, generated_app_executable, load_registry, load_settings,
+    plan_recreate_output_dir, planned_app_path, registry_path, save_registry, save_settings,
+    settings_path,
 };
 use crate::updates::{
     UpdateStatus, check_for_updates_default, current_epoch_secs, is_check_due,
@@ -166,13 +171,6 @@ fn resolve_default_apps_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(default_apps_dir(&data_dir, home_dir.as_deref()))
 }
 
-fn resolve_shell_binary() -> Result<PathBuf, String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let exe_dir = exe.parent()
-                     .ok_or("launcher executable has no parent directory")?;
-    locate_shell_binary(exe_dir).map_err(|e| e.to_string())
-}
-
 #[tauri::command]
 pub fn default_output_dir(app: AppHandle) -> Result<String, String> {
     Ok(resolve_default_apps_dir(&app)?.to_string_lossy()
@@ -185,20 +183,18 @@ pub fn list_presets() -> Vec<AppPreset> {
 }
 
 #[tauri::command]
-pub fn list_apps(app: AppHandle) -> Result<Vec<AppSummary>, String> {
+pub async fn list_apps(app: AppHandle) -> Result<Vec<AppSummary>, String> {
     let path = resolve_registry_path(&app)?;
-    let entries = load_registry(&path).map_err(|e| e.to_string())?;
-    Ok(entries.into_iter().map(AppEntry::into_summary).collect())
-}
-
-fn planned_app_path(output_dir: &std::path::Path, name: &str) -> PathBuf {
-    let stem = sanitize_app_file_name(name);
-    if cfg!(target_os = "macos") {
-        output_dir.join(format!("{stem}.app"))
-    }
-    else {
-        output_dir.join(stem)
-    }
+    // Hashing the bundled shell can read tens of MB; keep it off the main
+    // thread.
+    tauri::async_runtime::spawn_blocking(move || {
+        let entries = load_registry(&path).map_err(|e| e.to_string())?;
+        let shell_hash = current_shell_hash();
+        Ok(entries.into_iter()
+                  .map(|entry| entry.into_summary_with(shell_hash.as_deref()))
+                  .collect())
+    }).await
+      .map_err(|e| e.to_string())?
 }
 
 async fn resolve_icon(parsed_url: &Url, icon_path: Option<String>, use_favicon: bool,
@@ -219,13 +215,10 @@ async fn resolve_icon(parsed_url: &Url, icon_path: Option<String>, use_favicon: 
     if let Some(path) = explicit {
         return Ok((None, Some(path)));
     }
-    if let Some(existing_path) = preserve_from.and_then(existing_bundle_icon) {
-        let temp = FaviconFile::copy_from(&existing_path)
-            .map_err(|e| format!("Failed to preserve existing icon: {e}"))?;
-        let path = temp.path().to_path_buf();
-        return Ok((Some(temp), Some(path)));
-    }
-    let temp = default_app_icon().map_err(|e| format!("Failed to load default icon: {e}"))?;
+    let temp = match preserve_from {
+        Some(app_path) => preserved_or_default_icon(app_path)?,
+        None => default_icon_file()?,
+    };
     let path = temp.path().to_path_buf();
     Ok((Some(temp), Some(path)))
 }
@@ -246,6 +239,8 @@ pub async fn create_app(app: AppHandle, name: String, url: String, icon_path: Op
     let (_temp_icon, icon) =
         resolve_icon(&parsed_url, icon_path, use_favicon.unwrap_or(false), None).await?;
 
+    let lock = app.state::<RegistryLock>();
+    let _guard = lock.0.lock().await;
     let opts = GenOptions { name: name.trim().to_owned(),
                             url: parsed_url.clone(),
                             shell_bin,
@@ -264,7 +259,8 @@ pub async fn create_app(app: AppHandle, name: String, url: String, icon_path: Op
                            url: parsed_url,
                            bundle_id,
                            app_path,
-                           theme: parsed_theme };
+                           theme: parsed_theme,
+                           shell_sha256: current_shell_hash() };
     let reg_path = resolve_registry_path(&app)?;
     let mut entries = load_registry(&reg_path).map_err(|e| e.to_string())?;
     entries.push(entry.clone());
@@ -288,6 +284,20 @@ pub async fn update_app(app: AppHandle, profile_id: String, name: String, url: S
     };
 
     let reg_path = resolve_registry_path(&app)?;
+    let preview = load_registry(&reg_path).map_err(|e| e.to_string())?
+                                          .into_iter()
+                                          .find(|item| item.profile_id == id)
+                                          .ok_or_else(|| RegistryError::NotFound(id).to_string())?;
+
+    // The favicon fetch is a network call, so it runs before the registry lock
+    // is taken.
+    let (_temp_icon, icon) = resolve_icon(&parsed_url,
+                                          icon_path,
+                                          use_favicon.unwrap_or(false),
+                                          Some(&preview.app_path)).await?;
+
+    let lock = app.state::<RegistryLock>();
+    let _guard = lock.0.lock().await;
     let mut entries = load_registry(&reg_path).map_err(|e| e.to_string())?;
     let idx = entries.iter()
                      .position(|item| item.profile_id == id)
@@ -303,22 +313,11 @@ pub async fn update_app(app: AppHandle, profile_id: String, name: String, url: S
     let target_path = planned_app_path(&output_dir, &trimmed_name);
     let overwrite = target_path == existing.app_path;
 
-    let (_temp_icon, icon) = resolve_icon(&parsed_url,
-                                          icon_path,
-                                          use_favicon.unwrap_or(false),
-                                          Some(&existing.app_path)).await?;
-
     let opts = GenOptions { name: trimmed_name,
                             url: parsed_url.clone(),
-                            shell_bin,
-                            output_dir,
-                            icon,
-                            blocklists: None,
-                            bundle_id: Some(existing.bundle_id.clone()),
-                            profile_id: Some(existing.profile_id),
                             theme: parsed_theme,
-                            sign: cfg!(target_os = "macos"),
-                            overwrite };
+                            overwrite,
+                            ..rebuild_options(&existing, &shell_bin, output_dir, icon) };
     let new_app_path = generate_app(&opts, TargetPlatform::host()).map_err(|e| e.to_string())?;
 
     if new_app_path != existing.app_path && existing.app_path.exists() {
@@ -326,12 +325,13 @@ pub async fn update_app(app: AppHandle, profile_id: String, name: String, url: S
             .map_err(|e| format!("Failed to remove previous app bundle: {e}"))?;
     }
 
-    let updated = AppEntry { profile_id: existing.profile_id,
-                             name:       opts.name,
-                             url:        parsed_url,
-                             bundle_id:  existing.bundle_id,
-                             app_path:   new_app_path,
-                             theme:      parsed_theme, };
+    let updated = AppEntry { profile_id:   existing.profile_id,
+                             name:         opts.name,
+                             url:          parsed_url,
+                             bundle_id:    existing.bundle_id,
+                             app_path:     new_app_path,
+                             theme:        parsed_theme,
+                             shell_sha256: current_shell_hash(), };
     entries[idx] = updated.clone();
     entries.sort_by_key(|item| item.name.to_ascii_lowercase());
     save_registry(&reg_path, &entries).map_err(|e| e.to_string())?;
@@ -342,6 +342,8 @@ pub async fn update_app(app: AppHandle, profile_id: String, name: String, url: S
 #[tauri::command]
 pub async fn recreate_app(app: AppHandle, profile_id: String) -> Result<AppSummary, String> {
     let id = Uuid::parse_str(&profile_id).map_err(|e| format!("Invalid profile ID: {e}"))?;
+    let lock = app.state::<RegistryLock>();
+    let _guard = lock.0.lock().await;
     let reg_path = resolve_registry_path(&app)?;
     let mut entries = load_registry(&reg_path).map_err(|e| e.to_string())?;
     let idx = entries.iter()
@@ -353,28 +355,18 @@ pub async fn recreate_app(app: AppHandle, profile_id: String) -> Result<AppSumma
     let shell_bin = resolve_shell_binary()?;
     let fallback_dir = resolve_default_apps_dir(&app)?;
     let output_dir = plan_recreate_output_dir(&existing.app_path, &fallback_dir);
-    let temp_icon = default_app_icon().map_err(|e| format!("Failed to load default icon: {e}"))?;
+    let temp_icon = preserved_or_default_icon(&existing.app_path)?;
     let icon = Some(temp_icon.path().to_path_buf());
 
-    let opts = GenOptions { name: existing.name.clone(),
-                            url: existing.url.clone(),
-                            shell_bin,
-                            output_dir,
-                            icon,
-                            blocklists: None,
-                            bundle_id: Some(existing.bundle_id.clone()),
-                            profile_id: Some(existing.profile_id),
-                            theme: existing.theme,
-                            sign: cfg!(target_os = "macos"),
-                            overwrite: false };
+    let opts = GenOptions { overwrite: false,
+                            ..rebuild_options(&existing, &shell_bin, output_dir, icon) };
     let app_path = generate_app(&opts, TargetPlatform::host()).map_err(|e| e.to_string())?;
 
     let updated = AppEntry { app_path,
+                             shell_sha256: current_shell_hash(),
                              ..existing };
-    if updated.app_path != entries[idx].app_path {
-        entries[idx] = updated.clone();
-        save_registry(&reg_path, &entries).map_err(|e| e.to_string())?;
-    }
+    entries[idx] = updated.clone();
+    save_registry(&reg_path, &entries).map_err(|e| e.to_string())?;
 
     Ok(updated.into_summary())
 }
@@ -406,8 +398,10 @@ pub fn launch_app(app: AppHandle, profile_id: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn delete_app(app: AppHandle, profile_id: String) -> Result<(), String> {
+pub async fn delete_app(app: AppHandle, profile_id: String) -> Result<(), String> {
     let id = Uuid::parse_str(&profile_id).map_err(|e| format!("Invalid profile ID: {e}"))?;
+    let lock = app.state::<RegistryLock>();
+    let _guard = lock.0.lock().await;
     let reg_path = resolve_registry_path(&app)?;
     let mut entries = load_registry(&reg_path).map_err(|e| e.to_string())?;
     let idx = entries.iter()
@@ -419,4 +413,36 @@ pub fn delete_app(app: AppHandle, profile_id: String) -> Result<(), String> {
     }
     save_registry(&reg_path, &entries).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[tauri::command]
+pub async fn rebuild_outdated_apps(app: AppHandle, profile_ids: Vec<String>)
+                                   -> Result<Vec<RebuildOutcome>, String> {
+    let ids = parse_profile_ids(&profile_ids)?;
+    let reg_path = resolve_registry_path(&app)?;
+    let shell_bin = resolve_shell_binary()?;
+    let apps_root = resolve_default_apps_dir(&app)?;
+    let shell_hash =
+        cached_shell_sha256(&shell_bin).map_err(|e| format!("Cannot read bundled shell: {e}"))?;
+    // Held through load, every rebuild, and save; entries are read under the
+    // lock, so a concurrent delete cannot leave an entry that is rebuilt
+    // after its removal.
+    let lock = app.state::<RegistryLock>();
+    let _guard = lock.0.lock().await;
+    tauri::async_runtime::spawn_blocking(move || {
+        let entries = load_registry(&reg_path).map_err(|e| e.to_string())?;
+        let ctx = RebuildContext { shell_bin:    &shell_bin,
+                                   shell_sha256: &shell_hash,
+                                   sign:         cfg!(target_os = "macos"),
+                                   apps_root:    &apps_root,
+                                   registry:     &entries, };
+        let batch = rebuild_batch(&ids, &ctx);
+        // Re-read so registry edits made during the rebuild are not
+        // overwritten.
+        let mut latest = load_registry(&reg_path).map_err(|e| e.to_string())?;
+        apply_rebuilt(&mut latest, batch.rebuilt);
+        save_registry(&reg_path, &latest).map_err(|e| e.to_string())?;
+        Ok(batch.outcomes)
+    }).await
+      .map_err(|e| format!("Rebuild task failed: {e}"))?
 }

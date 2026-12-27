@@ -118,6 +118,27 @@ and its preset dropdown are always dedicated to creating new apps):
 - Click **Cancel** or press **Escape** at any time to close the dialog without
   changes.
 
+## Updating outdated apps
+
+Each app you create carries its own copy of the Harbourlight runtime. When a new
+launcher ships a newer runtime, apps built with the old one show **Out of date**
+in **Your apps**, and an update bar appears above the list. Tick the apps you
+want and choose **Update selected**, or choose **Update all** and confirm. Harbourlight
+rebuilds each app in place, keeping its name, URL, colour scheme, icon and
+profile, so saved logins and session data are preserved. Apps created before
+this feature appear as out of date once, until they are rebuilt.
+
+If some apps fail to update, the status below the bar lists the first few with
+the reason, and the rest stay marked as out of date so you can try again.
+
+Harbourlight compares only the runtime inside each app, so a launcher release
+that does not change the runtime does not flag your apps.
+
+On macOS, rebuilt apps are signed again with an ad-hoc signature. macOS may
+therefore ask you to grant permissions again (camera, microphone, location) and
+may prompt for keychain access the first time each rebuilt app runs. Try
+updating a few apps first with **Update selected** before choosing **Update all**.
+
 ## Missing bundles and removing apps
 
 - **Recreate a missing bundle:** if an app bundle or folder is deleted or moved

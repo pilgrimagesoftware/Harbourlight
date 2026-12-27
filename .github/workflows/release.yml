@@ -96,3 +96,38 @@ jobs:
           git diff --cached --quiet && { echo "cask already current"; exit 0; }
           git commit -m "chore(harbourlight): update to ${TAG#v}"
           git push
+
+  # Opens a PR on microsoft/winget-pkgs for each release. The package must
+  # already exist there (first submission is manual, see packaging/winget/README.md).
+  # Skips with a notice while WINGET_TOKEN is unset.
+  winget:
+    needs: package
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ inputs.tag != '' && inputs.tag || github.ref_name }}
+    steps:
+      - name: Check token
+        id: gate
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          if [ -z "$WINGET_TOKEN" ]; then
+            echo "::notice::WINGET_TOKEN is not set; skipping WinGet submission"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Submit to winget-pkgs
+        if: steps.gate.outputs.enabled == 'true'
+        uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # v2
+        with:
+          identifier: PilgrimageSoftware.Harbourlight
+          version: ${{ steps.gate.outputs.version }}
+          release-tag: ${{ env.TAG }}
+          installers-regex: 'x86_64-pc-windows-msvc\.zip$'
+          token: ${{ secrets.WINGET_TOKEN }}

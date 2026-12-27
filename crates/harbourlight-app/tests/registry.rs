@@ -3,9 +3,9 @@ use std::path::{Path, PathBuf};
 
 use harbourlight_app::registry::{
     AppEntry, AppSettings, RegistryError, default_apps_dir, ensure_bundle_missing,
-    existing_bundle_icon, generated_app_executable, load_registry, load_settings,
-    locate_shell_binary, plan_recreate_output_dir, registry_path, save_registry, save_settings,
-    settings_path,
+    existing_bundle_icon, generated_app_executable, is_outdated, load_registry, load_settings,
+    locate_shell_binary, plan_recreate_output_dir, planned_app_path, registry_path, save_registry,
+    save_settings, settings_path,
 };
 use harbourlight_config::Theme;
 use url::Url;
@@ -27,18 +27,20 @@ fn registry_roundtrips_atomically_and_reports_existence() {
     let existing_app = dir.join("Mail.app");
     fs::create_dir_all(&existing_app).unwrap();
 
-    let entries = vec![AppEntry { profile_id: Uuid::new_v4(),
-                                  name:       "zeta".to_owned(),
-                                  url:        Url::parse("https://zeta.example.com/").unwrap(),
-                                  bundle_id:  "app.harbourlight.generated.zeta".to_owned(),
-                                  app_path:   dir.join("Missing.app"),
-                                  theme:      Theme::Dark, },
-                       AppEntry { profile_id: Uuid::new_v4(),
-                                  name:       "Alpha".to_owned(),
-                                  url:        Url::parse("https://alpha.example.com/").unwrap(),
-                                  bundle_id:  "app.harbourlight.generated.alpha".to_owned(),
-                                  app_path:   existing_app,
-                                  theme:      Theme::System, }];
+    let entries = vec![AppEntry { profile_id:   Uuid::new_v4(),
+                                  name:         "zeta".to_owned(),
+                                  url:          Url::parse("https://zeta.example.com/").unwrap(),
+                                  bundle_id:    "app.harbourlight.generated.zeta".to_owned(),
+                                  app_path:     dir.join("Missing.app"),
+                                  theme:        Theme::Dark,
+                                  shell_sha256: None, },
+                       AppEntry { profile_id:   Uuid::new_v4(),
+                                  name:         "Alpha".to_owned(),
+                                  url:          Url::parse("https://alpha.example.com/").unwrap(),
+                                  bundle_id:    "app.harbourlight.generated.alpha".to_owned(),
+                                  app_path:     existing_app,
+                                  theme:        Theme::System,
+                                  shell_sha256: None, }];
 
     save_registry(&reg, &entries).unwrap();
     let loaded = load_registry(&reg).unwrap();
@@ -179,4 +181,35 @@ fn recreate_helpers_refuse_existing_bundles_and_choose_output_dir() {
     assert!(err.to_string().contains("already exists"));
 
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn outdated_detection_matches_changed_missing_and_unknown_hashes() {
+    assert!(!is_outdated(true, Some("a"), Some("a")));
+    assert!(is_outdated(true, Some("a"), Some("b")));
+    assert!(is_outdated(true, None, Some("b")));
+    assert!(!is_outdated(false, Some("a"), Some("b")));
+    assert!(!is_outdated(true, Some("a"), None));
+}
+
+#[test]
+fn planned_app_path_sanitizes_name_under_output_dir() {
+    let dir = Path::new("/apps");
+    let planned = planned_app_path(dir, "My/App");
+    assert_eq!(planned.parent(), Some(dir));
+    assert!(!planned.file_name().unwrap().to_string_lossy().contains('/'));
+    assert_eq!(planned.extension().is_some_and(|e| e == "app"),
+               cfg!(target_os = "macos"));
+}
+
+#[test]
+fn into_summary_never_reports_outdated() {
+    let entry = AppEntry { profile_id:   Uuid::new_v4(),
+                           name:         "X".to_owned(),
+                           url:          Url::parse("https://x.example/").unwrap(),
+                           bundle_id:    "b".to_owned(),
+                           app_path:     std::env::temp_dir(),
+                           theme:        Theme::System,
+                           shell_sha256: None, };
+    assert!(!entry.into_summary().outdated);
 }

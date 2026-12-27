@@ -145,14 +145,67 @@ pub fn open_issue_url(raw_url: &str) -> bool {
     cmd.spawn().is_ok()
 }
 
+fn bytes_match(a: &[u8], b: &[u8]) -> bool {
+    if cfg!(target_os = "macos") {
+        a.eq_ignore_ascii_case(b)
+    }
+    else {
+        a == b
+    }
+}
+
+/// Replace the home directory in `text` with `~` so rebuild errors pasted into
+/// a report do not leak the user's account name.
+///
+/// Only whole path components match (`/Users/al` leaves `/Users/alice`
+/// alone), case-insensitively on macOS. A home with no separator below the
+/// root, such as `/` or `/h`, is too broad to scrub safely and is ignored.
+pub fn scrub_home(text: &str, home: Option<&str>) -> String {
+    let Some(home) = home.map(|h| h.trim_end_matches(['/', '\\']))
+    else {
+        return text.to_owned();
+    };
+    if !home.get(1..)
+            .is_some_and(|below_root| below_root.contains(['/', '\\']))
+    {
+        return text.to_owned();
+    }
+    let (home, bytes) = (home.as_bytes(), text.as_bytes());
+    let mut out = String::with_capacity(text.len());
+    let (mut copied, mut at) = (0, 0);
+    while at + home.len() <= bytes.len() {
+        let end = at + home.len();
+        // Matching bytes can start or end inside a multi-byte character of
+        // `text`.
+        let whole = text.is_char_boundary(at)
+                    && text.get(end..).is_some_and(|rest| {
+                                          rest.chars().next().is_none_or(|c| {
+                                                                 !(c.is_alphanumeric()
+                                                                   || c == '_'
+                                                                   || c == '-')
+                                                             })
+                                      });
+        if whole && bytes_match(&bytes[at..end], home) {
+            out.push_str(&text[copied..at]);
+            out.push('~');
+            (copied, at) = (end, end);
+        }
+        else {
+            at += 1;
+        }
+    }
+    out.push_str(&text[copied..]);
+    out
+}
+
 /// Submit a report through Postillion using the supplied runner and opener.
 pub fn submit_with(title: &str, description: &str, kind: IssueKind, diagnostics: &str,
                    runner: &impl ForgeRunner, open_url: impl Fn(&str) -> bool,
                    home: Option<&str>)
                    -> IssueReportResult {
     let config = Config::new(ISSUE_REPO_SLUG).expect("static repo slug is valid");
-    let report = Report { title: title.to_owned(),
-                          description: description.to_owned(),
+    let report = Report { title: scrub_home(title, home),
+                          description: scrub_home(description, home),
                           label: kind.label().map(str::to_owned),
                           diagnostics: diagnostics.to_owned(),
                           ..Report::default() };
