@@ -1,3 +1,33 @@
+## [0.9.0] - 2026-12-27
+
+### 🚀 Features
+
+- *(app)* Detect and rebuild outdated generated apps
+
+### 🐛 Bug Fixes
+
+- *(app)* Guard rebuild path, dedupe ids, merge registry on save
+- *(app)* Improve update bar accessibility, layout and busy state
+- *(app,shell)* Use transparent squircle app icon for macOS Dock
+- *(app)* Serialize registry-mutating IPC commands
+- *(app)* Guard rebuild overwrite against symlinks, foreign paths and collisions
+- *(app)* Cache bundled shell hash and list apps off the main thread
+- *(app)* Address PR #90 review findings
+- *(release)* Strip v from winget version, pass release-tag, scope token
+
+### 🚜 Refactor
+
+- *(app)* Address PR #79 review follow-ups and code smells
+- *(app)* Address PR #88 low-severity and UX follow-ups
+
+### 🧪 Testing
+
+- *(app)* Use host-appropriate icon fixture in rebuild test
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* Merge master into develop after v0.8.2
+- *(release)* Add WinGet manifest templates and gated winget job
 ## [0.8.2] - 2026-12-26
 
 ### 🐛 Bug Fixes
