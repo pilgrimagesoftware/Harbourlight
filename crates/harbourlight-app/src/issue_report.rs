@@ -175,9 +175,16 @@ pub fn scrub_home(text: &str, home: Option<&str>) -> String {
     let (mut copied, mut at) = (0, 0);
     while at + home.len() <= bytes.len() {
         let end = at + home.len();
-        let whole = text[end..].chars()
-                               .next()
-                               .is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == '-'));
+        // Matching bytes can start or end inside a multi-byte character of
+        // `text`.
+        let whole = text.is_char_boundary(at)
+                    && text.get(end..).is_some_and(|rest| {
+                                          rest.chars().next().is_none_or(|c| {
+                                                                 !(c.is_alphanumeric()
+                                                                   || c == '_'
+                                                                   || c == '-')
+                                                             })
+                                      });
         if whole && bytes_match(&bytes[at..end], home) {
             out.push_str(&text[copied..at]);
             out.push('~');

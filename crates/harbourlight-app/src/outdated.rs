@@ -229,10 +229,6 @@ pub fn rebuild_options(entry: &AppEntry, shell_bin: &Path, output_dir: PathBuf,
                  overwrite: true }
 }
 
-/// Regenerate `entry`'s bundle in place from the context's shell, keeping its
-/// profile, bundle identifier, URL, theme, location and icon. Returns the
-/// entry with the new shell hash recorded.
-///
 /// Fail unless the file at `shell_bin` still hashes to `expected`.
 pub fn verify_shell_unchanged(shell_bin: &Path, expected: &str) -> Result<(), String> {
     let current = file_sha256(shell_bin).map_err(|e| format!("Cannot verify bundled shell: {e}"))?;

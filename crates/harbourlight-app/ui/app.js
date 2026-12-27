@@ -191,8 +191,15 @@ function setStatus(message, isError = false) {
   statusEl.className = isError ? "status error" : "status";
 }
 
-function setUpdateStatus(message, isError = false) {
+// `announce: false` silences the live region for text that focus already reads.
+function setUpdateStatus(message, isError = false, announce = true) {
   updateStatus.textContent = message;
+  updateStatus.setAttribute("role", isError ? "alert" : "status");
+  if (announce) {
+    updateStatus.removeAttribute("aria-live");
+  } else {
+    updateStatus.setAttribute("aria-live", "off");
+  }
   updateStatus.className = isError ? "status update-status error" : "status update-status";
 }
 
@@ -221,7 +228,7 @@ function summariseOutcomes(outcomes) {
   const updated = outcomes.length - failed.length;
   const lines = [`Updated ${updated}; ${failed.length} failed:`];
   for (const o of failed.slice(0, MAX_FAILURES_LISTED)) {
-    lines.push(`• ${o.name ?? o.profile_id}: ${o.error}`);
+    lines.push(`${o.name ?? o.profile_id}: ${o.error}`);
   }
   if (failed.length > MAX_FAILURES_LISTED) {
     lines.push(`…and ${failed.length - MAX_FAILURES_LISTED} more.`);
@@ -229,39 +236,45 @@ function summariseOutcomes(outcomes) {
   return lines.join("\n");
 }
 
+// Keeps the outcomes of finished chunks if a later chunk throws.
 async function rebuildInChunks(ids) {
   const outcomes = [];
-  for (let i = 0; i < ids.length; i += UPDATE_BATCH_SIZE) {
-    const chunk = ids.slice(i, i + UPDATE_BATCH_SIZE);
-    outcomes.push(...(await invoke("rebuild_outdated_apps", { profileIds: chunk })));
+  try {
+    for (let i = 0; i < ids.length; i += UPDATE_BATCH_SIZE) {
+      const chunk = ids.slice(i, i + UPDATE_BATCH_SIZE);
+      if (ids.length > UPDATE_BATCH_SIZE) {
+        setUpdateStatus(`Updating ${i + 1}–${i + chunk.length} of ${ids.length}…`, false, false);
+      }
+      outcomes.push(...(await invoke("rebuild_outdated_apps", { profileIds: chunk })));
+    }
+  } catch (error) {
+    return { outcomes, error };
   }
-  return outcomes;
+  return { outcomes };
 }
 
 async function updateApps(ids) {
   if (!ids.length) {
     return;
   }
-  let failedAny = false;
   setListBusy(true);
   // Disabling the buttons below drops focus to <body>; park it on the status.
   updateStatus.focus();
-  setUpdateStatus(`Updating ${ids.length} ${ids.length === 1 ? "app" : "apps"}…`);
-  try {
-    const outcomes = await rebuildInChunks(ids);
-    for (const o of outcomes) {
-      if (!o.error) {
-        selectedForUpdate.delete(o.profile_id);
-      }
+  setUpdateStatus(`Updating ${ids.length} ${ids.length === 1 ? "app" : "apps"}…`, false, false);
+  const { outcomes, error } = await rebuildInChunks(ids);
+  for (const o of outcomes) {
+    if (!o.error) {
+      selectedForUpdate.delete(o.profile_id);
     }
-    failedAny = outcomes.some((o) => o.error);
-    if (failedAny) {
-      setUpdateStatus(summariseOutcomes(outcomes), true);
-    } else {
-      setUpdateStatus(`Updated ${outcomes.length} ${outcomes.length === 1 ? "app" : "apps"}.`);
-    }
-  } catch (err) {
-    setUpdateStatus(String(err), true);
+  }
+  if (error) {
+    const ok = outcomes.filter((o) => !o.error).length;
+    const failures = outcomes.some((o) => o.error) ? `\n${summariseOutcomes(outcomes)}` : "";
+    setUpdateStatus(`Updated ${ok} of ${ids.length}; stopped: ${error}${failures}`, true);
+  } else if (outcomes.some((o) => o.error)) {
+    setUpdateStatus(summariseOutcomes(outcomes), true);
+  } else {
+    setUpdateStatus(`Updated ${outcomes.length} ${outcomes.length === 1 ? "app" : "apps"}.`);
   }
   try {
     await refresh();
@@ -273,10 +286,9 @@ async function updateApps(ids) {
     const firstBarButton = updateBar.querySelector("button:not(:disabled)");
     if (updateBar.hidden) {
       refreshBtn.focus();
-    } else if (failedAny && firstBarButton) {
-      firstBarButton.focus();
     } else {
-      updateStatus.focus();
+      // Focus a control, not the status, so the live region is the only announcement.
+      (firstBarButton ?? updateStatus).focus();
     }
   }
 }

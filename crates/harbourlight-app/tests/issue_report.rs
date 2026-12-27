@@ -167,3 +167,13 @@ fn diagnostics_markdown_has_no_paths_to_scrub() {
     assert_eq!(scrub_home(&md, Some("/Users/alice")), md);
     assert!(!md.contains('/'));
 }
+
+#[test]
+fn scrub_home_handles_multibyte_text_around_the_home_path() {
+    let home = Some("/Users/alice");
+    assert_eq!(scrub_home("Crash in café menu, path /Users/alice/x", home),
+               "Crash in café menu, path ~/x");
+    assert_eq!(scrub_home("🦀 /Users/alice/🦀", home), "🦀 ~/🦀");
+    assert_eq!(scrub_home("é/Users/al x", Some("/Users/al")), "é~ x");
+    assert_eq!(scrub_home("/Users/alicé", home), "/Users/alicé");
+}
