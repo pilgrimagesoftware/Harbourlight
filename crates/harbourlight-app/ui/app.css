@@ -551,6 +551,12 @@ select:focus {
 .update-status {
   margin-bottom: 10px;
   overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.update-status:focus {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
 }
 
 .update-status:empty {

@@ -5,8 +5,8 @@ use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, OnceLock};
 use std::time::SystemTime;
 
 use harbourlight_config::{AppConfig, CONFIG_FILE_NAME};
@@ -102,23 +102,35 @@ pub fn resolve_shell_binary() -> Result<PathBuf, String> {
     locate_shell_binary(exe_dir).map_err(|e| e.to_string())
 }
 
-/// Cached hash of the bundled shell, or `None` when it cannot be read.
-pub fn current_shell_hash() -> Option<String> {
-    let path = match resolve_shell_binary() {
+/// Logs the first shell locate/hash failure of the process; later failures
+/// would repeat on every list refresh.
+fn warn_shell_unreadable(detail: impl FnOnce() -> String) {
+    static WARNED: OnceLock<()> = OnceLock::new();
+    WARNED.get_or_init(|| eprintln!("harbourlight-app: WARN {}", detail()));
+}
+
+/// Cached hash of the shell at `located`, or `None` (with a one-time WARN)
+/// when it cannot be found or read.
+pub fn shell_hash_from(located: Result<PathBuf, String>) -> Option<String> {
+    let path = match located {
         Ok(path) => path,
         Err(err) => {
-            eprintln!("harbourlight-app: WARN cannot locate bundled shell: {err}");
+            warn_shell_unreadable(|| format!("cannot locate bundled shell: {err}"));
             return None;
         }
     };
     match cached_shell_sha256(&path) {
         Ok(hash) => Some(hash),
         Err(err) => {
-            eprintln!("harbourlight-app: WARN cannot hash {}: {err}",
-                      path.display());
+            warn_shell_unreadable(|| format!("cannot hash {}: {err}", path.display()));
             None
         }
     }
+}
+
+/// Cached hash of the bundled shell, or `None` when it cannot be read.
+pub fn current_shell_hash() -> Option<String> {
+    shell_hash_from(resolve_shell_binary())
 }
 
 /// Inputs shared by every rebuild in a batch.
@@ -217,14 +229,29 @@ pub fn rebuild_options(entry: &AppEntry, shell_bin: &Path, output_dir: PathBuf,
                  overwrite: true }
 }
 
+/// Fail unless the file at `shell_bin` still hashes to `expected`.
+pub fn verify_shell_unchanged(shell_bin: &Path, expected: &str) -> Result<(), String> {
+    let current = file_sha256(shell_bin).map_err(|e| format!("Cannot verify bundled shell: {e}"))?;
+    if current == expected {
+        Ok(())
+    }
+    else {
+        Err("Bundled shell changed while rebuilding; try again".to_owned())
+    }
+}
+
 /// Regenerate `entry`'s bundle in place from the context's shell, keeping its
 /// profile, bundle identifier, URL, theme, location and icon. Returns the
 /// entry with the new shell hash recorded.
 ///
-/// The recorded hash is that of the source shell. When the bundle is not
-/// signed, the copy inside it is hashed too, so a shell swapped between
-/// hashing and copying is rejected. Signing rewrites the binary, so signed
-/// bundles cannot be compared this way.
+/// The recorded hash is that of the source shell. Re-hashing the source after
+/// the copy rejects a shell swapped between hashing and copying, signed or
+/// not. When the bundle is not signed, the copy inside it is hashed too;
+/// signing rewrites the binary, so signed bundles cannot be compared this way.
+///
+/// On failure `generate_app` may already have replaced the bundle. The
+/// registry hash is not updated, so the entry stays flagged as outdated and a
+/// retry rebuilds it; no data is lost.
 pub fn rebuild_entry(entry: &AppEntry, ctx: &RebuildContext<'_>) -> Result<AppEntry, String> {
     let output_dir = verify_rebuild_target(entry, ctx)?;
     let temp_icon = preserved_or_default_icon(&entry.app_path)?;
@@ -232,12 +259,9 @@ pub fn rebuild_entry(entry: &AppEntry, ctx: &RebuildContext<'_>) -> Result<AppEn
     let opts = GenOptions { sign: ctx.sign,
                             ..rebuild_options(entry, ctx.shell_bin, output_dir, icon) };
     let app_path = generate_app(&opts, TargetPlatform::host()).map_err(|e| e.to_string())?;
+    verify_shell_unchanged(ctx.shell_bin, ctx.shell_sha256)?;
     if !ctx.sign {
-        let copied = file_sha256(&generated_app_executable(&app_path))
-            .map_err(|e| format!("Cannot verify rebuilt shell: {e}"))?;
-        if copied != ctx.shell_sha256 {
-            return Err("Bundled shell changed while rebuilding; try again".to_owned());
-        }
+        verify_shell_unchanged(&generated_app_executable(&app_path), ctx.shell_sha256)?;
     }
     Ok(AppEntry { app_path,
                   shell_sha256: Some(ctx.shell_sha256.to_owned()),

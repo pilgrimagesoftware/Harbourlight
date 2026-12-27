@@ -130,7 +130,7 @@
           <button type="button" id="update-selected-btn" class="btn primary">Update selected</button>
           <button type="button" id="update-all-btn" class="btn ghost">Update all</button>
         </div>
-        <p id="update-status" class="status update-status" tabindex="-1" role="status" aria-live="polite"></p>
+        <p id="update-status" class="status update-status" tabindex="-1" role="status"></p>
         <div id="apps-list" class="apps-list"></div>
       </section>
     </main>
@@ -185,6 +185,21 @@
         <button type="button" id="cancel-remove-btn" class="btn ghost">Cancel</button>
       </div>
       <p id="remove-status" class="status" role="status" aria-live="polite"></p>
+    </dialog>
+
+    <dialog id="confirm-update-dialog" class="confirm-dialog" aria-labelledby="update-dialog-heading">
+      <form method="dialog">
+        <h2 id="update-dialog-heading">Update all apps?</h2>
+        <p id="update-dialog-message" class="confirm-message"></p>
+        <p class="field-hint">
+          On macOS, rebuilt apps are signed again, so each may ask for camera, microphone or
+          location access again. To check first, update a few apps with Update selected.
+        </p>
+        <div class="form-actions">
+          <button type="submit" value="cancel" id="cancel-update-btn" class="btn ghost">Cancel</button>
+          <button type="submit" value="confirm" class="btn primary">Update all</button>
+        </div>
+      </form>
     </dialog>
 
     <dialog id="report-issue-dialog" class="report-dialog" aria-labelledby="report-heading">

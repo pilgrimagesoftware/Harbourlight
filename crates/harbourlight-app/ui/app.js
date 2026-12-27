@@ -34,6 +34,12 @@ const updateCount = document.getElementById("update-count");
 const updateSelectedBtn = document.getElementById("update-selected-btn");
 const updateAllBtn = document.getElementById("update-all-btn");
 const updateStatus = document.getElementById("update-status");
+const updateDialog = document.getElementById("confirm-update-dialog");
+const updateDialogMessage = document.getElementById("update-dialog-message");
+const cancelUpdateBtn = document.getElementById("cancel-update-btn");
+// Mirrors MAX_REBUILD_BATCH in src/outdated.rs.
+const UPDATE_BATCH_SIZE = 256;
+const MAX_FAILURES_LISTED = 3;
 const selectedForUpdate = new Set();
 let outdatedIds = [];
 const refreshBtn = document.getElementById("refresh-btn");
@@ -185,8 +191,15 @@ function setStatus(message, isError = false) {
   statusEl.className = isError ? "status error" : "status";
 }
 
-function setUpdateStatus(message, isError = false) {
+// `announce: false` silences the live region for text that focus already reads.
+function setUpdateStatus(message, isError = false, announce = true) {
   updateStatus.textContent = message;
+  updateStatus.setAttribute("role", isError ? "alert" : "status");
+  if (announce) {
+    updateStatus.removeAttribute("aria-live");
+  } else {
+    updateStatus.setAttribute("aria-live", "off");
+  }
   updateStatus.className = isError ? "status update-status error" : "status update-status";
 }
 
@@ -210,6 +223,36 @@ function setListBusy(busy) {
   listEl.setAttribute("aria-busy", String(busy));
 }
 
+function summariseOutcomes(outcomes) {
+  const failed = outcomes.filter((o) => o.error);
+  const updated = outcomes.length - failed.length;
+  const lines = [`Updated ${updated}; ${failed.length} failed:`];
+  for (const o of failed.slice(0, MAX_FAILURES_LISTED)) {
+    lines.push(`${o.name ?? o.profile_id}: ${o.error}`);
+  }
+  if (failed.length > MAX_FAILURES_LISTED) {
+    lines.push(`…and ${failed.length - MAX_FAILURES_LISTED} more.`);
+  }
+  return lines.join("\n");
+}
+
+// Keeps the outcomes of finished chunks if a later chunk throws.
+async function rebuildInChunks(ids) {
+  const outcomes = [];
+  try {
+    for (let i = 0; i < ids.length; i += UPDATE_BATCH_SIZE) {
+      const chunk = ids.slice(i, i + UPDATE_BATCH_SIZE);
+      if (ids.length > UPDATE_BATCH_SIZE) {
+        setUpdateStatus(`Updating ${i + 1}–${i + chunk.length} of ${ids.length}…`, false, false);
+      }
+      outcomes.push(...(await invoke("rebuild_outdated_apps", { profileIds: chunk })));
+    }
+  } catch (error) {
+    return { outcomes, error };
+  }
+  return { outcomes };
+}
+
 async function updateApps(ids) {
   if (!ids.length) {
     return;
@@ -217,27 +260,21 @@ async function updateApps(ids) {
   setListBusy(true);
   // Disabling the buttons below drops focus to <body>; park it on the status.
   updateStatus.focus();
-  setUpdateStatus(`Updating ${ids.length} ${ids.length === 1 ? "app" : "apps"}…`);
-  try {
-    const outcomes = await invoke("rebuild_outdated_apps", { profileIds: ids });
-    const failed = outcomes.filter((o) => o.error);
-    for (const o of outcomes) {
-      if (!o.error) {
-        selectedForUpdate.delete(o.profile_id);
-      }
+  setUpdateStatus(`Updating ${ids.length} ${ids.length === 1 ? "app" : "apps"}…`, false, false);
+  const { outcomes, error } = await rebuildInChunks(ids);
+  for (const o of outcomes) {
+    if (!o.error) {
+      selectedForUpdate.delete(o.profile_id);
     }
-    if (failed.length) {
-      setUpdateStatus(
-        `Updated ${outcomes.length - failed.length}; failed: ${failed
-          .map((o) => `${o.name ?? o.profile_id} (${o.error})`)
-          .join("; ")}`,
-        true,
-      );
-    } else {
-      setUpdateStatus(`Updated ${outcomes.length} ${outcomes.length === 1 ? "app" : "apps"}.`);
-    }
-  } catch (err) {
-    setUpdateStatus(String(err), true);
+  }
+  if (error) {
+    const ok = outcomes.filter((o) => !o.error).length;
+    const failures = outcomes.some((o) => o.error) ? `\n${summariseOutcomes(outcomes)}` : "";
+    setUpdateStatus(`Updated ${ok} of ${ids.length}; stopped: ${error}${failures}`, true);
+  } else if (outcomes.some((o) => o.error)) {
+    setUpdateStatus(summariseOutcomes(outcomes), true);
+  } else {
+    setUpdateStatus(`Updated ${outcomes.length} ${outcomes.length === 1 ? "app" : "apps"}.`);
   }
   try {
     await refresh();
@@ -246,16 +283,38 @@ async function updateApps(ids) {
   } finally {
     setListBusy(false);
     renderUpdateBar();
+    const firstBarButton = updateBar.querySelector("button:not(:disabled)");
     if (updateBar.hidden) {
       refreshBtn.focus();
     } else {
-      updateStatus.focus();
+      // Focus a control, not the status, so the live region is the only announcement.
+      (firstBarButton ?? updateStatus).focus();
     }
   }
 }
 
+function confirmUpdateAll(count) {
+  updateDialogMessage.textContent =
+    `Rebuild ${count} apps in place? Each keeps its name, URL, icon and saved logins.`;
+  return new Promise((resolve) => {
+    updateDialog.addEventListener("close", () => resolve(updateDialog.returnValue === "confirm"), {
+      once: true,
+    });
+    updateDialog.returnValue = "";
+    updateDialog.showModal();
+    cancelUpdateBtn.focus();
+  });
+}
+
 updateSelectedBtn.addEventListener("click", () => updateApps([...selectedForUpdate]));
-updateAllBtn.addEventListener("click", () => updateApps([...outdatedIds]));
+updateAllBtn.addEventListener("click", async () => {
+  const ids = [...outdatedIds];
+  if (ids.length > 1 && !(await confirmUpdateAll(ids.length))) {
+    updateAllBtn.focus();
+    return;
+  }
+  updateApps(ids);
+});
 
 function renderApps(apps) {
   listEl.innerHTML = "";

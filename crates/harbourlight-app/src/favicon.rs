@@ -333,8 +333,13 @@ pub fn preserved_or_default_icon(app_path: &Path) -> Result<FaviconFile, String>
     match crate::registry::existing_bundle_icon(app_path) {
         Some(existing) => FaviconFile::copy_from(&existing)
             .map_err(|e| format!("Failed to preserve existing icon: {e}")),
-        None => default_app_icon().map_err(|e| format!("Failed to load default icon: {e}")),
+        None => default_icon_file(),
     }
+}
+
+/// [`default_app_icon`] with the error rendered for the UI.
+pub fn default_icon_file() -> Result<FaviconFile, String> {
+    default_app_icon().map_err(|e| format!("Failed to load default icon: {e}"))
 }
 
 /// Write Harbourlight's bundled default app icon to a temporary file cleaned

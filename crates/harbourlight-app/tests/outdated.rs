@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use harbourlight_app::outdated::{
     MAX_REBUILD_BATCH, RebuildContext, apply_rebuilt, file_sha256, parse_profile_ids,
-    rebuild_batch, rebuild_entry,
+    rebuild_batch, rebuild_entry, shell_hash_from, verify_shell_unchanged,
 };
 use harbourlight_app::registry::{AppEntry, existing_bundle_icon};
 use harbourlight_config::Theme;
@@ -337,4 +337,23 @@ fn apply_rebuilt_updates_only_rebuilt_entries() {
                   vec![(id, Some("h".to_owned())), (Uuid::new_v4(), None)]);
     assert_eq!(entries[0].shell_sha256.as_deref(), Some("h"));
     assert_eq!(entries[1].shell_sha256, None);
+}
+
+#[test]
+fn verify_shell_unchanged_rejects_a_source_edited_after_hashing() {
+    let dir = scratch("unchanged");
+    let shell = dir.join("harbourlight-shell");
+    fs::write(&shell, b"before").unwrap();
+    let hash = file_sha256(&shell).unwrap();
+    assert!(verify_shell_unchanged(&shell, &hash).is_ok());
+    fs::write(&shell, b"swapped").unwrap();
+    let err = verify_shell_unchanged(&shell, &hash).unwrap_err();
+    assert!(err.contains("changed while rebuilding"), "{err}");
+}
+
+#[test]
+fn shell_hash_from_returns_none_for_unlocatable_or_unreadable_shell() {
+    let dir = scratch("no-shell");
+    assert_eq!(shell_hash_from(Err("missing".to_owned())), None);
+    assert_eq!(shell_hash_from(Ok(dir.join("absent"))), None);
 }

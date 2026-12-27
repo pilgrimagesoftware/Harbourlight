@@ -131,3 +131,49 @@ fn scrub_home_ignores_missing_or_root_home() {
     assert_eq!(scrub_home("/a/b", Some("/")), "/a/b");
     assert_eq!(scrub_home("/Users/x/y", Some("/Users/x/")), "~/y");
 }
+
+#[test]
+fn scrub_home_ignores_homes_that_trim_to_nothing_or_sit_at_the_root() {
+    for home in ["//", "\\\\", "/h"] {
+        assert_eq!(scrub_home("/home/x and /h/y", Some(home)),
+                   "/home/x and /h/y",
+                   "home {home:?}");
+    }
+}
+
+#[test]
+fn scrub_home_matches_whole_path_components_only() {
+    assert_eq!(scrub_home("/Users/alice/x", Some("/Users/al")),
+               "/Users/alice/x");
+    assert_eq!(scrub_home("a /Users/al/x, /Users/al.", Some("/Users/al")),
+               "a ~/x, ~.");
+    assert_eq!(scrub_home("/Users/al", Some("/Users/al/")), "~");
+}
+
+#[test]
+fn scrub_home_is_case_insensitive_only_on_macos() {
+    let scrubbed = scrub_home("/users/alice/x", Some("/Users/alice"));
+    if cfg!(target_os = "macos") {
+        assert_eq!(scrubbed, "~/x");
+    }
+    else {
+        assert_eq!(scrubbed, "/users/alice/x");
+    }
+}
+
+#[test]
+fn diagnostics_markdown_has_no_paths_to_scrub() {
+    let md = diagnostics_markdown("0.8.2", "macos", "aarch64", InstallMethod::Direct);
+    assert_eq!(scrub_home(&md, Some("/Users/alice")), md);
+    assert!(!md.contains('/'));
+}
+
+#[test]
+fn scrub_home_handles_multibyte_text_around_the_home_path() {
+    let home = Some("/Users/alice");
+    assert_eq!(scrub_home("Crash in café menu, path /Users/alice/x", home),
+               "Crash in café menu, path ~/x");
+    assert_eq!(scrub_home("🦀 /Users/alice/🦀", home), "🦀 ~/🦀");
+    assert_eq!(scrub_home("é/Users/al x", Some("/Users/al")), "é~ x");
+    assert_eq!(scrub_home("/Users/alicé", home), "/Users/alicé");
+}
