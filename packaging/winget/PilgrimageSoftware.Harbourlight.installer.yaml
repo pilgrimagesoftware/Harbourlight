@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
 PackageIdentifier: PilgrimageSoftware.Harbourlight
 PackageVersion: "@VERSION@"
 InstallerType: zip
@@ -11,4 +11,4 @@ Installers:
     InstallerUrl: https://github.com/pilgrimagesoftware/Harbourlight/releases/download/v@VERSION@/Harbourlight_@VERSION@_x86_64-pc-windows-msvc.zip
     InstallerSha256: "@SHA256@"
 ManifestType: installer
-ManifestVersion: 1.10.0
+ManifestVersion: 1.28.0
