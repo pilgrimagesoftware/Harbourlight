@@ -25,7 +25,9 @@ roadmap unless Apple removes the paywall (`ADR-0012`).
 
 ## Does Harbourlight collect telemetry or show ads?
 
-No. Harbourlight has no subscriptions, no ads, and no telemetry.
+No. Harbourlight has no subscriptions, no ads, and no telemetry. See the
+[privacy policy](../privacy/) for full details on local storage and network
+requests.
 
 ## Does every website work perfectly?
 
