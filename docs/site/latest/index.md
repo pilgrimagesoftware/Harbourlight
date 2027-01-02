@@ -26,3 +26,4 @@ place on your desktop, separate from the clutter of browser tabs and windows.
 - [Configuration](configuration/) — understand `harbourlight.json` and isolated profiles.
 - [Ad and tracker blocking](ad-blocking/) — how filtering works and how to supply custom rules.
 - [FAQ](faq/) — platform support, signing, and privacy notes.
+- [Privacy policy](privacy/) — how Harbourlight handles local data and network requests.
