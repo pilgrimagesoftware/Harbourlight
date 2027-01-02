@@ -9,6 +9,7 @@ versions:
       - configuration
       - ad-blocking
       - faq
+      - privacy
     nav:
       - title: Overview
         path: ""
@@ -20,3 +21,5 @@ versions:
         path: ad-blocking/
       - title: FAQ
         path: faq/
+      - title: Privacy policy
+        path: privacy/
